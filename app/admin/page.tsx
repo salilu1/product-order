@@ -61,7 +61,7 @@ export default async function AdminHome() {
   ];
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500 p-2 md:p-6 lg:p-8 max-w-7xl mx-auto">
       {/* Welcome Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
