@@ -39,7 +39,6 @@ export default function LoginPage() {
     await refreshCart();
     const session = await getSession();
 
-    // Smart Redirect Logic
     if (session?.user?.role === "ADMIN") {
       router.push("/admin");
     } else {
@@ -49,116 +48,119 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-slate-100 relative overflow-hidden">
-      {/* Background Gradient Orbs */}
+      {/* Background Gradient Orbs – unchanged */}
       <div className="absolute top-[-10%] left-[-10%] w-[700px] h-[700px] bg-indigo-100 rounded-full blur-[160px] opacity-50" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-blue-100 rounded-full blur-[160px] opacity-50" />
 
       <div className="relative z-10 grid lg:grid-cols-2 min-h-screen">
-        {/* LEFT SIDE — BRAND EXPERIENCE */}
-        <div className="hidden lg:flex flex-col justify-between p-16">
-          {/* Logo / Brand */}
-          <div>
-            <h1 className="text-3xl font-black tracking-tight text-slate-900">
-              Merkato<span className="text-indigo-600">.</span>
+        {/* LEFT SIDE — BRAND EXPERIENCE (desktop only) */}
+        <div className="hidden lg:flex flex-col justify-center p-12 xl:p-16 ">
+          <div className="max-w-xl mx-auto space-y-12">
+            {/* Logo */}
+            <h1 className="text-4xl xl:text-5xl font-black tracking-tight text-slate-900">
+              Merkato Gebeya<span className="text-indigo-600">.</span>
             </h1>
-          </div>
 
-          {/* Hero Messaging */}
-          <div className="max-w-md">
-            <h2 className="text-5xl font-bold leading-tight text-slate-900">
-              Commerce
-              <br />
-              Refined for the
-              <br />
-              Modern Era
-            </h2>
-            <p className="mt-6 text-slate-500 text-lg leading-relaxed">
-              Seamless marketplace infrastructure with powerful admin controls,
-              intelligent cart systems, and a frictionless customer journey.
+            {/* Hero Messaging */}
+            <div className="space-y-6">
+              <h2 className="text-5xl xl:text-6xl font-bold leading-tight text-slate-900">
+                Commerce
+                <br />
+                Refined for the
+                <br />
+                Modern Era
+              </h2>
+              <p className="text-lg text-slate-600 leading-relaxed">
+                Seamless marketplace infrastructure with powerful admin
+                controls, intelligent cart systems, and a frictionless customer
+                journey.
+              </p>
+            </div>
+
+            {/* Trust Note */}
+            <p className="text-sm uppercase tracking-widest text-slate-400 font-semibold">
+              Secure Authentication · Enterprise Ready
             </p>
           </div>
-
-          {/* Footer Note */}
-          <p className="text-xs uppercase tracking-[0.3em] text-slate-400 font-semibold">
-            Secure Authentication · Enterprise Ready
-          </p>
         </div>
 
-        {/* RIGHT SIDE — LOGIN PANEL */}
-        <div className="flex items-center justify-center px-6 py-12 lg:px-16">
-          <div className="w-full max-w-md">
-            {/* Mobile Brand */}
+        {/* RIGHT SIDE — LOGIN FORM */}
+        <div className="flex items-center justify-center px-6 py-12 lg:py-0 lg:px-12 xl:px-16">
+          <div className="w-full max-w-lg">
+            {/* Mobile-only Brand */}
             <div className="lg:hidden text-center mb-10">
-              <h1 className="text-3xl font-black text-slate-900">
+              <h1 className="text-4xl font-black text-slate-900">
                 Merkato<span className="text-indigo-600">.</span>
               </h1>
             </div>
 
-            {/* Glass Login Card */}
-            <div className="bg-white/70 backdrop-blur-2xl border border-white/40 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)] rounded-[2.5rem] p-8 md:p-10">
+            {/* Login Card */}
+            <div className="bg-white/70 backdrop-blur-2xl border border-white/40 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)] rounded-[2.5rem] p-8 md:p-10 lg:p-12">
               {/* Header */}
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-slate-900">
+              <div className="mb-10 text-center lg:text-left">
+                <h2 className="text-3xl font-bold text-slate-900">
                   Welcome Back
                 </h2>
-                <p className="text-slate-500 mt-2 text-sm">
-                  Enter your credentials to continue
+                <p className="mt-3 text-slate-500">
+                  Sign in to continue your shopping experience
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <form onSubmit={handleSubmit} className="space-y-7">
                 {error && (
                   <div className="bg-red-50 border border-red-100 text-red-600 p-4 rounded-xl text-sm font-medium animate-in slide-in-from-top-1">
                     {error}
                   </div>
                 )}
 
-                {/* Email */}
+                {/* Email Field */}
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    Email
+                  <label className="block text-sm font-semibold text-slate-600 uppercase tracking-wider">
+                    Email Address
                   </label>
-                  <div className="relative group">
-                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-colors">
-                      <Mail size={18} />
-                    </div>
+                  <div className="relative">
+                    <Mail
+                      size={18}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                    />
                     <input
                       name="email"
                       type="email"
                       required
+                      autoComplete="email"
                       placeholder="name@example.com"
                       className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400"
                     />
                   </div>
                 </div>
 
-                {/* Password */}
+                {/* Password Field */}
                 <div className="space-y-2">
                   <div className="flex justify-between items-center">
-                    <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    <label className="block text-sm font-semibold text-slate-600 uppercase tracking-wider">
                       Password
                     </label>
                     <Link
-                      href="#"
-                      className="text-xs text-indigo-600 font-medium hover:underline"
+                      href="/forgot-password"
+                      className="text-sm text-indigo-600 font-medium hover:underline"
                     >
-                      Forgot?
+                      Forgot password?
                     </Link>
                   </div>
 
-                  <div className="relative group">
-                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-colors">
-                      <Lock size={18} />
-                    </div>
-
+                  <div className="relative">
+                    <Lock
+                      size={18}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                    />
                     <input
                       name="password"
                       type={showPassword ? "text" : "password"}
                       required
+                      autoComplete="current-password"
                       placeholder="••••••••"
                       className="w-full pl-12 pr-12 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition-all text-slate-900 placeholder:text-slate-400"
                     />
-
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
@@ -169,44 +171,47 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                {/* Submit */}
+                {/* Submit Button */}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-[60px] bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-semibold rounded-xl transition-all active:scale-[0.98] disabled:opacity-50 shadow-lg shadow-indigo-200 flex items-center justify-center gap-2"
+                  className="w-full h-14 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-semibold rounded-xl transition-all active:scale-[0.98] disabled:opacity-60 shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 mt-2"
                 >
                   {loading ? (
-                    <Loader2 className="animate-spin" size={20} />
+                    <>
+                      <Loader2 className="animate-spin" size={20} />
+                      Signing in...
+                    </>
                   ) : (
                     <>
                       Sign In
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                      <ArrowRight size={18} />
                     </>
                   )}
                 </button>
               </form>
 
               {/* Divider */}
-              <div className="my-8 flex items-center gap-4">
+              <div className="my-10 flex items-center gap-4">
                 <div className="flex-1 h-px bg-slate-200" />
-                <span className="text-xs text-slate-400 uppercase tracking-wider">
-                  New User
+                <span className="text-sm text-slate-500 font-medium">
+                  New to Merkato?
                 </span>
                 <div className="flex-1 h-px bg-slate-200" />
               </div>
 
-              {/* Register */}
+              {/* Register CTA */}
               <Link
                 href="/register"
-                className="block w-full text-center border border-slate-300 hover:border-slate-900 text-slate-700 hover:text-slate-900 py-3 rounded-xl font-medium transition-all"
+                className="block w-full text-center py-4 border border-slate-300 hover:border-slate-900 text-slate-700 hover:text-slate-900 rounded-xl font-medium transition-all"
               >
-                Create an Account
+                Create New Account
               </Link>
             </div>
 
-            {/* Bottom Trust Note */}
-            <p className="text-center mt-8 text-xs text-slate-400 font-medium">
-              256-bit SSL Encryption · Enterprise-grade security
+            {/* Trust Badge */}
+            <p className="text-center mt-8 text-sm text-slate-400 font-medium">
+              Protected by 256-bit SSL • Secure & Encrypted
             </p>
           </div>
         </div>
