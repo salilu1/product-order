@@ -30,7 +30,7 @@ export default function CreateCategory() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/admin/categories", {
+      const res = await fetch("/api/admin/catagories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, description, status, slug }),
@@ -41,7 +41,7 @@ export default function CreateCategory() {
         throw new Error(errData.message || "Failed to create category");
       }
 
-      router.push("/admin/categories");
+      router.push("/admin/catagories");
       router.refresh();
     } catch (err: unknown) {
       if (err instanceof Error) {
