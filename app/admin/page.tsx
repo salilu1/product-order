@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/rbac";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import {
   Package,
   Layers,
@@ -14,7 +15,7 @@ import {
 
 export default async function AdminHome() {
   const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) return auth;
+  if (auth instanceof Response) redirect("/login");
 
   // Fetching all counts in parallel for performance
   const [productsCount, categoriesCount, ordersCount, usersCount] =

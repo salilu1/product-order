@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { updateProductSchema } from "@/lib/validators/product";
 import { requireAuth } from "@/lib/rbac";
-import fs from "fs/promises";
-import path from "path";
+import { uploadImage, deleteImage } from "@/lib/supabase";
 
 type RouteProps = {
   params: Promise<{ id: string }>;
@@ -67,17 +66,20 @@ export async function PUT(req: Request, { params }: RouteProps) {
 
     // Handle image update if a new file was provided
     if (image && typeof image !== "string" && image.size > 0) {
-      const uploadsDir = path.join(process.cwd(), "public/uploads");
-      await fs.mkdir(uploadsDir, { recursive: true });
+      // Fetch current product to get the old image URL
+      const currentProduct = await prisma.product.findUnique({
+        where: { id },
+        select: { imageUrl: true },
+      });
 
-      const filename = `${Date.now()}_${image.name}`;
-      const filePath = path.join(uploadsDir, filename);
-      
-      const bytes = await image.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-      await fs.writeFile(filePath, buffer);
+      // Upload the new image to Supabase Storage
+      const imageUrl = await uploadImage(image);
+      updatePayload.imageUrl = imageUrl;
 
-      updatePayload.imageUrl = `/uploads/${filename}`;
+      // Delete the old image from Supabase Storage
+      if (currentProduct?.imageUrl) {
+        await deleteImage(currentProduct.imageUrl);
+      }
     }
 
     const updatedProduct = await prisma.product.update({
@@ -101,8 +103,19 @@ export async function DELETE(_: Request, { params }: RouteProps) {
   const { id } = await params;
 
   try {
-    // Optional: You might want to delete the actual image file from /public/uploads here too
+    // Fetch product to get the image URL before deleting
+    const product = await prisma.product.findUnique({
+      where: { id },
+      select: { imageUrl: true },
+    });
+
     await prisma.product.delete({ where: { id } });
+
+    // Delete image from Supabase Storage
+    if (product?.imageUrl) {
+      await deleteImage(product.imageUrl);
+    }
+
     return NextResponse.json({ message: "Product deleted" });
   } catch (error) {
     return NextResponse.json({ error: "Delete failed" }, { status: 500 });

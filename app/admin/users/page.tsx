@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/rbac";
+import { redirect } from "next/navigation";
 import {
   UserPlus,
   Mail,
@@ -20,7 +21,7 @@ interface PageProps {
 
 export default async function AdminUsers({ searchParams }: PageProps) {
   const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) return auth;
+  if (auth instanceof Response) redirect("/login");
 
   const params = await searchParams;
   const q = params.q || "";
@@ -29,7 +30,7 @@ export default async function AdminUsers({ searchParams }: PageProps) {
   const users = await prisma.user.findMany({
     where: {
       AND: [
-        q ? { email: { contains: q } } : {},
+        q ? { email: { contains: q, mode: "insensitive" as const } } : {},
         role ? { role: role as "ADMIN" | "USER" } : {},
       ],
     },

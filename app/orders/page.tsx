@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import RetryPaymentButton from "@/app/components/RetryPaymentButton";
 import Link from "next/link";
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import { Package, ChevronRight, Calendar, Receipt } from "lucide-react";
 // Import the new client component
 
@@ -25,7 +26,7 @@ type OrderWithItems = {
 
 export default async function OrdersPage() {
   const auth = await requireAuth("USER");
-  if (auth instanceof Response) return auth;
+  if (auth instanceof Response) redirect("/login");
 
   const rawOrders = await prisma.order.findMany({
     where: { userId: auth.user.id },

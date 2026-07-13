@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/rbac";
 import Link from "next/link";
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import OrderSearch from "@/app/components/admin/OrderSearch";
 import {
   ChevronRight,
@@ -33,7 +34,7 @@ export default async function AdminOrdersPage({
   searchParams: Promise<{ page?: string; query?: string }>;
 }) {
   const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) return auth;
+  if (auth instanceof Response) redirect("/login");
 
   const params = await searchParams;
   const query = params.query || "";
@@ -45,10 +46,10 @@ export default async function AdminOrdersPage({
   const whereClause = query
     ? {
         OR: [
-          { id: { contains: query } },
-          { user: { email: { contains: query } } },
-          { user: { firstName: { contains: query } } },
-          { user: { lastName: { contains: query } } },
+          { id: { contains: query, mode: "insensitive" as const } },
+          { user: { email: { contains: query, mode: "insensitive" as const } } },
+          { user: { firstName: { contains: query, mode: "insensitive" as const } } },
+          { user: { lastName: { contains: query, mode: "insensitive" as const } } },
         ],
       }
     : {};

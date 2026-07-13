@@ -18,8 +18,8 @@ export default async function Home(props: { searchParams: SearchParams }) {
   status: "ACTIVE" as any,
   ...(search.search && {
     OR: [
-      { name: { contains: search.search } }, // Removed mode: 'insensitive'
-      { description: { contains: search.search } } // Removed mode: 'insensitive'
+      { name: { contains: search.search, mode: "insensitive" as const } },
+      { description: { contains: search.search, mode: "insensitive" as const } }
     ]
   }),
   ...(search.categoryId && { categoryId: search.categoryId }),

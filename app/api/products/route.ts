@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     const products = await prisma.product.findMany({
       where: {
         status: "ACTIVE",
-        name: search ? { contains: search } : undefined, // Prisma 6 + MySQL collation handles case-insensitive
+        name: search ? { contains: search, mode: "insensitive" } : undefined,
         categoryId,
         price: { gte: minPrice, lte: maxPrice },
       },
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     const total = await prisma.product.count({
       where: {
         status: "ACTIVE",
-        name: search ? { contains: search } : undefined,
+        name: search ? { contains: search, mode: "insensitive" } : undefined,
         categoryId,
         price: { gte: minPrice, lte: maxPrice },
       },

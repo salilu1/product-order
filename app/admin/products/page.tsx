@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/rbac";
+import { redirect } from "next/navigation";
 import { Plus, Edit, Package, CircleDot } from "lucide-react";
 import ProductFilters from "../../components/admin/ProductFilters"; // Import the new component
 
@@ -14,7 +15,7 @@ interface PageProps {
 
 export default async function AdminProducts({ searchParams }: PageProps) {
   const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) return auth;
+  if (auth instanceof Response) redirect("/login");
 
   const params = await searchParams;
   const q = params.q || "";
@@ -23,7 +24,7 @@ export default async function AdminProducts({ searchParams }: PageProps) {
   const products = await prisma.product.findMany({
     where: {
       AND: [
-        q ? { name: { contains: q } } : {},
+        q ? { name: { contains: q, mode: "insensitive" as const } } : {},
         categoryId ? { categoryId: categoryId } : {},
       ],
     },

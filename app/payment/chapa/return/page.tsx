@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 
-export default function ChapaReturnPage() {
+function ChapaReturnComponent() {
   const { clearCart } = useCart();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -79,5 +79,17 @@ export default function ChapaReturnPage() {
         </p>
       )}
     </div>
+  );
+}
+
+export default function ChapaReturnPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <p className="text-lg font-semibold">Loading payment details...</p>
+      </div>
+    }>
+      <ChapaReturnComponent />
+    </Suspense>
   );
 }

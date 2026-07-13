@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createProductSchema } from "@/lib/validators/product";
-import fs from "fs/promises";
-import path from "path";
 import { requireAuth } from "@/lib/rbac";
+import { uploadImage } from "@/lib/supabase";
 
 
 // 🔓 Optional: Admin product list
@@ -54,27 +53,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Image file is required" }, { status: 400 });
     }
 
-    // 4. Handle Image Saving
-    const uploadsDir = path.join(process.cwd(), "public/uploads");
-    try {
-      await fs.access(uploadsDir);
-    } catch {
-      await fs.mkdir(uploadsDir, { recursive: true });
-    }
-
-    const filename = `${Date.now()}_${image.name}`;
-    const filePath = path.join(uploadsDir, filename);
-    
-    // Convert File to Buffer and save
-    const bytes = await image.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-    await fs.writeFile(filePath, buffer);
+    // 4. Handle Image Saving to Supabase Storage
+    const imageUrl = await uploadImage(image);
 
     // 5. Create Product
     const product = await prisma.product.create({
       data: {
         ...data,
-        imageUrl: `/uploads/${filename}`,
+        imageUrl,
       },
     });
 
