@@ -12,6 +12,7 @@ import {
   EyeOff,
   Loader2,
   ShoppingBag,
+  Phone,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -33,12 +34,14 @@ export default function RegisterPage() {
       const firstName = (form.firstName as HTMLInputElement).value.trim();
       const lastName = (form.lastName as HTMLInputElement).value.trim();
       const email = (form.email as HTMLInputElement).value.trim();
+      const phoneNumber = (form.phoneNumber as HTMLInputElement).value.trim();
       const password = (form.password as HTMLInputElement).value;
 
       await axios.post("/api/users/register", {
         firstName,
         lastName,
         email,
+        phoneNumber,
         password,
       });
 
@@ -164,6 +167,21 @@ export default function RegisterPage() {
                     type="email"
                     required
                     placeholder="Email Address"
+                    className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
+                  />
+                </div>
+
+                {/* Phone Number */}
+                <div className="relative group">
+                  <Phone
+                    size={18}
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
+                  />
+                  <input
+                    name="phoneNumber"
+                    type="tel"
+                    required
+                    placeholder="Phone Number (e.g. 0912345678)"
                     className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
                   />
                 </div>

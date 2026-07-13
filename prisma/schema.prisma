@@ -75,6 +75,7 @@ model user {
 
   firstName String?
   lastName  String?
+  phoneNumber String?
 
   role      user_role @default(USER)
   createdAt DateTime  @default(now())

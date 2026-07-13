@@ -182,12 +182,23 @@ export default async function AdminOrdersPage({
                         <p className="font-black text-slate-900 text-lg">
                           #{order.id.slice(0, 8)}
                         </p>
-                        <div className="mt-1 flex items-center gap-3 text-xs text-slate-500 font-bold uppercase">
+                        <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500 font-bold uppercase">
                           <FormattedDate date={order.createdAt} />
                           <span>•</span>
                           <span className="truncate max-w-[150px]">
                             {order.user.email}
                           </span>
+                          {order.user.phoneNumber && (
+                            <>
+                              <span>•</span>
+                              <a
+                                href={`tel:${order.user.phoneNumber}`}
+                                className="text-blue-600 hover:underline normal-case"
+                              >
+                                {order.user.phoneNumber}
+                              </a>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

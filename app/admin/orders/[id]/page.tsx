@@ -13,6 +13,7 @@ import {
   Info,
   Calendar,
   Lock,
+  Phone,
 } from "lucide-react";
 
 export default async function AdminOrderDetailPage({
@@ -267,6 +268,22 @@ export default async function AdminOrderDetailPage({
                   <p className="font-bold text-slate-900 break-all">
                     {order.user.email}
                   </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                    Phone Number
+                  </p>
+                  {order.user.phoneNumber ? (
+                    <a
+                      href={`tel:${order.user.phoneNumber}`}
+                      className="font-bold text-blue-600 hover:underline flex items-center gap-1.5 mt-1"
+                    >
+                      <Phone size={14} className="text-blue-500" />
+                      {order.user.phoneNumber}
+                    </a>
+                  ) : (
+                    <p className="text-slate-400 italic text-sm mt-1">Not provided</p>
+                  )}
                 </div>
               </div>
 
