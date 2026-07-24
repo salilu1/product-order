@@ -6,6 +6,12 @@ import bcrypt from "bcrypt";
 
 export const authOptions: AuthOptions = {
   session: { strategy: "jwt" },
+
+  // 👇 Add this
+  pages: {
+    signIn: "/login",
+  },
+
   providers: [
     Credentials({
       name: "Credentials",
@@ -26,10 +32,7 @@ export const authOptions: AuthOptions = {
           throw new Error("Invalid email or password");
         }
 
-        const valid = await bcrypt.compare(
-          credentials.password,
-          user.password
-        );
+        const valid = await bcrypt.compare(credentials.password, user.password);
 
         if (!valid) {
           throw new Error("Invalid email or password");
@@ -43,6 +46,7 @@ export const authOptions: AuthOptions = {
       },
     }),
   ],
+
   callbacks: {
     jwt({ token, user }) {
       if (user) {
@@ -51,6 +55,7 @@ export const authOptions: AuthOptions = {
       }
       return token;
     },
+
     session({ session, token }) {
       session.user.id = token.id as string;
       session.user.role = token.role as "ADMIN" | "USER";

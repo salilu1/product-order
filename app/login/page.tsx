@@ -2,14 +2,37 @@
 
 import { signIn, getSession } from "next-auth/react";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { ArrowRight, Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 
+function getSafeCallbackUrl(raw: string | null): string {
+  if (!raw) return "/";
+
+  // Already a relative path (and not a protocol-relative URL like "//evil.com")
+  if (raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw;
+  }
+
+  // Absolute URL — extract just the path (+ search/hash) so we never
+  // redirect off-site, and so router.push() gets a client-side route.
+  try {
+    const url = new URL(raw);
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { refreshCart } = useCart();
+
+  // Get the callback URL (if any) and only allow internal URLs
+  const rawCallbackUrl = searchParams.get("callbackUrl");
+  const callbackUrl = getSafeCallbackUrl(rawCallbackUrl);
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,6 +40,7 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
     setError("");
     setLoading(true);
 
@@ -27,6 +51,7 @@ export default function LoginPage() {
     const res = await signIn("credentials", {
       email,
       password,
+      callbackUrl,
       redirect: false,
     });
 
@@ -36,14 +61,21 @@ export default function LoginPage() {
       return;
     }
 
+    // Refresh the cart after login
     await refreshCart();
+
+    // Get the latest session
     const session = await getSession();
 
+    // Admins always go to the admin dashboard
     if (session?.user?.role === "ADMIN") {
       router.push("/admin");
-    } else {
-      router.push("/");
+      return;
     }
+
+    // Customers return to the page they came from
+    router.push(callbackUrl);
+    router.refresh();
   }
 
   return (
