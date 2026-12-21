@@ -1,7 +1,8 @@
+
 "use client";
 
 import { signIn, getSession } from "next-auth/react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { ArrowRight, Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
@@ -25,7 +26,7 @@ function getSafeCallbackUrl(raw: string | null): string {
   }
 }
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { refreshCart } = useCart();
@@ -80,13 +81,13 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-slate-100 relative overflow-hidden">
-      {/* Background Gradient Orbs – unchanged */}
+      {/* Background Gradient Orbs */}
       <div className="absolute top-[-10%] left-[-10%] w-[700px] h-[700px] bg-indigo-100 rounded-full blur-[160px] opacity-50" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-blue-100 rounded-full blur-[160px] opacity-50" />
 
       <div className="relative z-10 grid lg:grid-cols-2 min-h-screen">
         {/* LEFT SIDE — BRAND EXPERIENCE (desktop only) */}
-        <div className="hidden lg:flex flex-col justify-center p-12 xl:p-16 ">
+        <div className="hidden lg:flex flex-col justify-center p-12 xl:p-16">
           <div className="max-w-xl mx-auto space-y-12">
             {/* Logo */}
             <h1 className="text-4xl xl:text-5xl font-black tracking-tight text-slate-900">
@@ -198,7 +199,11 @@ export default function LoginPage() {
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 transition-colors"
                     >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      {showPassword ? (
+                        <EyeOff size={18} />
+                      ) : (
+                        <Eye size={18} />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -243,11 +248,27 @@ export default function LoginPage() {
 
             {/* Trust Badge */}
             <p className="text-center mt-8 text-sm text-slate-400 font-medium">
-              Protected by 256-bit SSL • Secure & Encrypted
+              Protected by 256-bit SSL • Secure &amp; Encrypted
             </p>
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+          <div className="text-slate-500 font-medium">
+            Loading login page...
+          </div>
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }
