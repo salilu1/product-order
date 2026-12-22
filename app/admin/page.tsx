@@ -1,187 +1,350 @@
-import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/rbac";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { requireAdmin, isAuthError } from "@/lib/auth/rbac";
+import { formatCurrency } from "@/lib/format";
+import { Badge, statusBadgeVariant } from "@/components/ui/Badge";
+import { PageHeader } from "@/components/ui/Feedback";
 import {
-  Package,
-  Layers,
-  ShoppingCart,
   Users,
-  ArrowUpRight,
-  Plus,
-  Settings,
-  Eye,
+  Store,
+  ShieldAlert,
+  Package,
+  ShoppingCart,
+  CreditCard,
+  AlertTriangle,
+  ArrowRight,
+  Clock,
 } from "lucide-react";
 
 export default async function AdminHome() {
-  const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) redirect("/login");
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) redirect("/login");
 
-  // Fetching all counts in parallel for performance
-  const [productsCount, categoriesCount, ordersCount, usersCount] =
-    await Promise.all([
-      prisma.product.count(),
-      prisma.category.count(),
-      prisma.order.count(),
-      prisma.user.count(),
-    ]);
+  const [
+    customerCount,
+    merchantCount,
+    pendingMerchantsCount,
+    activeStoresCount,
+    productCount,
+    orderCount,
+    paidSalesAgg,
+    paymentGroups,
+    recentOrders,
+    recentMerchants,
+    activeProductsForStock,
+  ] = await Promise.all([
+    prisma.user.count({ where: { role: "CUSTOMER" } }),
+    prisma.merchantProfile.count(),
+    prisma.merchantProfile.count({ where: { status: "PENDING" } }),
+    prisma.store.count({
+      where: { status: "ACTIVE", merchantProfile: { status: "APPROVED" } },
+    }),
+    prisma.product.count({ where: { status: { not: "ARCHIVED" } } }),
+    prisma.order.count(),
+    prisma.payment.aggregate({
+      where: { status: "SUCCESS" },
+      _sum: { amount: true },
+    }),
+    prisma.payment.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+    prisma.order.findMany({
+      take: 6,
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: { select: { email: true } },
+        merchantOrders: { select: { id: true } },
+        payments: {
+          where: { status: "SUCCESS" },
+          select: { id: true },
+        },
+      },
+    }),
+    prisma.merchantProfile.findMany({
+      take: 5,
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: { select: { email: true } },
+        store: { select: { name: true } },
+      },
+    }),
+    prisma.product.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, stock: true, lowStockThreshold: true },
+    }),
+  ]);
 
-  const stats = [
-    {
-      label: "Total Products",
-      value: productsCount,
-      icon: Package,
-      color: "text-blue-600",
-      bg: "bg-blue-50",
-      href: "/admin/products",
-    },
-    {
-      label: "Categories",
-      value: categoriesCount,
-      icon: Layers,
-      color: "text-purple-600",
-      bg: "bg-purple-50",
-      href: "/admin/categories",
-    },
-    {
-      label: "Total Orders",
-      value: ordersCount,
-      icon: ShoppingCart,
-      color: "text-emerald-600",
-      bg: "bg-emerald-50",
-      href: "/admin/orders",
-    },
-    {
-      label: "Customers",
-      value: usersCount,
-      icon: Users,
-      color: "text-amber-600",
-      bg: "bg-amber-50",
-      href: "/admin/users",
-    },
-  ];
+  const totalSales = Number(paidSalesAgg._sum.amount ?? 0);
+  const lowStockCount = activeProductsForStock.filter(
+    (p) => p.stock <= p.lowStockThreshold
+  ).length;
+  const failedPaymentsCount =
+    paymentGroups.find((g) => g.status === "FAILED")?._count._all ?? 0;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 p-2 md:p-6 lg:p-8 max-w-7xl mx-auto">
-      {/* Welcome Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-            Dashboard Overview
-          </h1>
-          <p className="text-slate-500 font-medium">
-            Welcome back! Here&apos;s what&apos;s happening today.
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Marketplace Administration"
+        title="Marketplace Overview"
+        description="Live operational metrics across customers, merchants, orders, and Chapa payments."
+        actions={
+          <Link
+            href="/admin/merchants"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-teal-700 text-white text-sm font-bold transition"
+          >
+            Review Merchants ({pendingMerchantsCount})
+          </Link>
+        }
+      />
+
+      {/* Primary KPI Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Paid Sales (ETB)
+            </span>
+            <CreditCard className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">
+            {formatCurrency(totalSales)}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            {orderCount} total parent order(s)
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/"
-            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-50 transition-all"
-          >
-            <Eye size={18} /> View Store
-          </Link>
-          <button className="p-2 bg-white border border-slate-200 rounded-xl text-slate-500 hover:text-blue-600 transition-all">
-            <Settings size={20} />
-          </button>
-        </div>
-      </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {stats.map((stat) => (
-          <Link
-            key={stat.label}
-            href={stat.href}
-            className="group bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
-          >
-            <div className="flex items-start justify-between mb-4">
-              <div className={`${stat.bg} ${stat.color} p-3 rounded-2xl`}>
-                <stat.icon size={24} />
-              </div>
-              <ArrowUpRight
-                className="text-slate-300 group-hover:text-slate-500 transition-colors"
-                size={20}
-              />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-500 uppercase tracking-wider">
-                {stat.label}
-              </p>
-              <p className="text-3xl font-black text-slate-900 mt-1">
-                {stat.value.toLocaleString()}
-              </p>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Quick Actions Card */}
-        <div className="lg:col-span-1 bg-slate-900 rounded-[2rem] p-8 text-white shadow-2xl shadow-blue-900/20 relative overflow-hidden group">
-          <div className="relative z-10">
-            <h3 className="text-xl font-bold mb-2">Quick Actions</h3>
-            <p className="text-slate-400 text-sm mb-8">
-              Speed up your workflow by jumping directly to tasks.
-            </p>
-
-            <div className="space-y-3">
-              <Link
-                href="/admin/products/create"
-                className="flex items-center gap-3 w-full bg-white/10 hover:bg-white/20 p-4 rounded-2xl transition-all font-bold text-sm"
-              >
-                <Plus size={20} className="text-blue-400" /> Add New Product
-              </Link>
-              <Link
-                href="/admin/users/new"
-                className="flex items-center gap-3 w-full bg-white/10 hover:bg-white/20 p-4 rounded-2xl transition-all font-bold text-sm"
-              >
-                <Plus size={20} className="text-emerald-400" /> Register Staff
-                Member
-              </Link>
-            </div>
-          </div>
-          {/* Background Decoration */}
-          <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-blue-600/20 rounded-full blur-3xl group-hover:bg-blue-600/30 transition-all" />
-        </div>
-
-        {/* Placeholder for Recent Activity/Orders */}
-        <div className="lg:col-span-2 bg-white rounded-[2rem] border border-slate-200 p-8 shadow-sm">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xl font-bold text-slate-800">
-              System Information
-            </h3>
-            <span className="px-3 py-1 bg-emerald-100 text-emerald-700 text-[10px] font-black rounded-full uppercase tracking-widest">
-              Live
+        <Link
+          href="/admin/merchants"
+          className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-300 transition"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Merchants & Stores
             </span>
+            <Store className="w-4 h-4 text-teal-700" />
           </div>
+          <p className="text-2xl font-extrabold text-slate-900">
+            {activeStoresCount} Active
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            {merchantCount} total · {pendingMerchantsCount} pending approval
+          </p>
+        </Link>
 
-          <div className="space-y-6">
-            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <div className="flex items-center gap-4">
-                <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
-                <div>
-                  <p className="text-sm font-bold text-slate-700">
-                    Database Status
+        <Link
+          href="/admin/users"
+          className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-300 transition"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Customers
+            </span>
+            <Users className="w-4 h-4 text-sky-600" />
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">
+            {customerCount.toLocaleString()}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            Registered buyer accounts
+          </p>
+        </Link>
+
+        <Link
+          href="/admin/products"
+          className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-300 transition"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Marketplace Catalog
+            </span>
+            <Package className="w-4 h-4 text-indigo-600" />
+          </div>
+          <p className="text-2xl font-extrabold text-slate-900">
+            {productCount.toLocaleString()}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            {lowStockCount} active item(s) low on stock
+          </p>
+        </Link>
+      </div>
+
+      {/* Operational Alerts + Payment Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <ShieldAlert size={16} className="text-amber-600" />
+            Operational Alerts
+          </h2>
+
+          <div className="space-y-2.5 text-sm">
+            <Link
+              href="/admin/merchants"
+              className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100 transition"
+            >
+              <span className="flex items-center gap-2 font-medium text-slate-700">
+                <Clock size={15} className="text-amber-600" />
+                Pending Merchant Approvals
+              </span>
+              <Badge variant={pendingMerchantsCount > 0 ? "warning" : "neutral"}>
+                {pendingMerchantsCount}
+              </Badge>
+            </Link>
+
+            <Link
+              href="/admin/orders"
+              className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100 transition"
+            >
+              <span className="flex items-center gap-2 font-medium text-slate-700">
+                <AlertTriangle size={15} className="text-rose-600" />
+                Failed Payments
+              </span>
+              <Badge variant={failedPaymentsCount > 0 ? "danger" : "neutral"}>
+                {failedPaymentsCount}
+              </Badge>
+            </Link>
+
+            <Link
+              href="/admin/products"
+              className="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100 transition"
+            >
+              <span className="flex items-center gap-2 font-medium text-slate-700">
+                <Package size={15} className="text-amber-600" />
+                Low Stock Products
+              </span>
+              <Badge variant={lowStockCount > 0 ? "warning" : "neutral"}>
+                {lowStockCount}
+              </Badge>
+            </Link>
+          </div>
+        </section>
+
+        <section className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <h2 className="text-base font-bold text-slate-900">
+            Payment Status Summary
+          </h2>
+
+          {paymentGroups.length === 0 ? (
+            <p className="text-sm text-slate-500 py-6 text-center">
+              No payment transactions recorded yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {paymentGroups.map((pg) => (
+                <div
+                  key={pg.status}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5"
+                >
+                  <Badge variant={statusBadgeVariant(pg.status)}>
+                    {pg.status}
+                  </Badge>
+                  <p className="text-xl font-extrabold text-slate-900 pt-1">
+                    {pg._count._all}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    Connected to Merkato DB
+                  <p className="text-xs text-slate-500 font-medium">
+                    {formatCurrency(Number(pg._sum.amount ?? 0))}
                   </p>
                 </div>
-              </div>
-              <span className="text-xs font-mono text-slate-400">v1.0.4</span>
+              ))}
             </div>
+          )}
+        </section>
+      </div>
 
-            <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100">
-              <h4 className="text-blue-800 font-bold mb-1 italic text-sm">
-                Pro Tip:
-              </h4>
-              <p className="text-blue-600 text-sm leading-relaxed">
-                You can now search for products by name or filter by category
-                directly from the Products page!
-              </p>
-            </div>
+      {/* Recent Orders & Recent Merchant Applications */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <ShoppingCart size={16} className="text-teal-700" />
+              Recent Orders
+            </h2>
+            <Link
+              href="/admin/orders"
+              className="text-xs font-bold text-teal-700 hover:underline inline-flex items-center gap-1"
+            >
+              All Orders <ArrowRight size={13} />
+            </Link>
           </div>
-        </div>
+
+          {recentOrders.length === 0 ? (
+            <p className="text-sm text-slate-500 py-6 text-center">
+              No orders placed yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {recentOrders.map((ord) => (
+                <Link
+                  key={ord.id}
+                  href={`/admin/orders/${ord.id}`}
+                  className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50 -mx-2 px-2 rounded-xl transition"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono font-bold text-sm text-slate-900">
+                      {ord.orderNumber}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {ord.user.email} · {ord.merchantOrders.length} store(s)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge variant={statusBadgeVariant(ord.status)}>
+                      {ord.status}
+                    </Badge>
+                    <span className="text-sm font-extrabold text-slate-900">
+                      {formatCurrency(Number(ord.totalAmount), ord.currency)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Store size={16} className="text-teal-700" />
+              Recent Merchant Applications
+            </h2>
+            <Link
+              href="/admin/merchants"
+              className="text-xs font-bold text-teal-700 hover:underline inline-flex items-center gap-1"
+            >
+              Manage <ArrowRight size={13} />
+            </Link>
+          </div>
+
+          {recentMerchants.length === 0 ? (
+            <p className="text-sm text-slate-500 py-6 text-center">
+              No merchant applications yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {recentMerchants.map((m) => (
+                <div
+                  key={m.id}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-slate-900 truncate">
+                      {m.store?.name || m.businessName}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {m.user.email}
+                    </p>
+                  </div>
+                  <Badge variant={statusBadgeVariant(m.status)}>
+                    {m.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

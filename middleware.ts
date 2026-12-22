@@ -1,4 +1,3 @@
-// src/middleware.ts
 import { withAuth } from "next-auth/middleware";
 
 export default withAuth({
@@ -6,11 +5,24 @@ export default withAuth({
     authorized: ({ token, req }) => {
       const pathname = req.nextUrl.pathname;
 
+      if (pathname === "/merchant/register") {
+        return true;
+      }
+
       if (pathname.startsWith("/admin")) {
         return token?.role === "ADMIN";
       }
 
-      if (pathname.startsWith("/dashboard") || pathname.startsWith("/orders")) {
+      if (pathname.startsWith("/merchant")) {
+        return token?.role === "MERCHANT" || token?.role === "ADMIN";
+      }
+
+      if (
+        pathname.startsWith("/dashboard") ||
+        pathname.startsWith("/orders") ||
+        pathname.startsWith("/checkout") ||
+        pathname.startsWith("/account")
+      ) {
         return !!token;
       }
 
@@ -20,5 +32,12 @@ export default withAuth({
 });
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/orders/:path*", "/admin/:path*"],
+  matcher: [
+    "/dashboard/:path*",
+    "/orders/:path*",
+    "/checkout/:path*",
+    "/account/:path*",
+    "/merchant/:path*",
+    "/admin/:path*",
+  ],
 };

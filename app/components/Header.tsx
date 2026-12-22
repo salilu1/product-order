@@ -13,6 +13,7 @@ import {
   LogOut,
   ChevronDown,
   ShoppingBag,
+  User as UserIcon,
 } from "lucide-react";
 
 export default function Header() {
@@ -37,9 +38,22 @@ export default function Header() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  if (status === "loading") return null;
+  // Hide storefront header inside dedicated dashboard shells (except public merchant registration)
+  if (
+    pathname.startsWith("/admin") ||
+    (pathname.startsWith("/merchant") && pathname !== "/merchant/register")
+  ) {
+    return null;
+  }
+
+  if (status === "loading") {
+    return (
+      <header className="border-b bg-white/80 backdrop-blur-md sticky top-0 z-50 h-16" />
+    );
+  }
 
   const isAdmin = session?.user?.role === "ADMIN";
+  const isMerchant = session?.user?.role === "MERCHANT";
   const userInitial = session?.user?.email?.charAt(0).toUpperCase() || "U";
 
   const handleLogout = () => signOut({ callbackUrl: "/" });
@@ -53,72 +67,88 @@ export default function Header() {
         {/* Logo */}
         <Link
           href="/"
-          className="text-2xl font-black text-blue-600 tracking-tighter hover:opacity-90 active:scale-95 transition-all duration-200"
+          className="text-2xl font-black text-slate-900 tracking-tighter hover:opacity-90 transition"
         >
-          Merkato<span className="text-blue-700">.</span>
+          Merkato<span className="text-teal-600">.</span>
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex gap-8 items-center font-bold text-sm text-slate-600">
+        <nav
+          aria-label="Main navigation"
+          className="hidden md:flex gap-6 items-center font-bold text-sm text-slate-600"
+        >
+          <Link
+            href="/"
+            className={`transition ${
+              isActive("/") ? "text-teal-700" : "hover:text-teal-700"
+            }`}
+          >
+            Marketplace
+          </Link>
           <Link
             href="/about"
-            className={`transition-all duration-200 ${
-              isActive("/about")
-                ? "text-blue-600 scale-105"
-                : "hover:text-blue-600 hover:scale-105 active:scale-95"
+            className={`transition ${
+              isActive("/about") ? "text-teal-700" : "hover:text-teal-700"
             }`}
           >
             About
           </Link>
           <Link
             href="/contact"
-            className={`transition-all duration-200 ${
-              isActive("/contact")
-                ? "text-blue-600 scale-105"
-                : "hover:text-blue-600 hover:scale-105 active:scale-95"
+            className={`transition ${
+              isActive("/contact") ? "text-teal-700" : "hover:text-teal-700"
             }`}
           >
             Contact
           </Link>
+          {!session && (
+            <Link
+              href="/merchant/register"
+              className={`transition ${
+                isActive("/merchant/register")
+                  ? "text-teal-700"
+                  : "text-teal-700 hover:text-teal-800"
+              }`}
+            >
+              Sell on Merkato
+            </Link>
+          )}
 
           {!session ? (
-            <div className="flex items-center gap-3 ml-4">
+            <div className="flex items-center gap-2.5 ml-2">
               <Link
                 href="/login"
-                className={`px-5 py-2.5 rounded-xl transition-all duration-200 ${
+                className={`px-4 py-2 rounded-xl transition ${
                   isActive("/login")
-                    ? "bg-blue-50 text-blue-700 border border-blue-200"
-                    : "hover:bg-blue-50 hover:text-blue-700 active:scale-95"
+                    ? "bg-teal-50 text-teal-800 border border-teal-200"
+                    : "hover:bg-slate-100 text-slate-700"
                 }`}
               >
                 Login
               </Link>
               <Link
                 href="/register"
-                className={`px-5 py-2.5 rounded-xl text-white transition-all duration-200 shadow-lg shadow-slate-200 ${
-                  isActive("/register")
-                    ? "bg-blue-800 scale-105"
-                    : "bg-blue-700 hover:bg-blue-800 active:scale-95"
-                }`}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-teal-700 text-white transition"
               >
                 Register
               </Link>
             </div>
           ) : (
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-5">
               {/* Cart Icon */}
-              {!isAdmin && (
+              {!isAdmin && !isMerchant && (
                 <Link
                   href="/cart"
-                  className={`relative p-2 transition-all duration-200 ${
+                  aria-label="Shopping cart"
+                  className={`relative p-2 rounded-full transition ${
                     isActive("/cart")
-                      ? "text-blue-600 bg-blue-50"
-                      : "text-slate-700 hover:text-blue-600 hover:bg-blue-50 active:scale-95 rounded-full"
+                      ? "text-teal-700 bg-teal-50"
+                      : "text-slate-700 hover:text-teal-700 hover:bg-slate-100"
                   }`}
                 >
-                  <ShoppingCart size={22} />
+                  <ShoppingCart size={20} />
                   {totalItems > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center font-black ring-2 ring-white">
+                    <span className="absolute -top-1 -right-1 bg-teal-700 text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center font-black ring-2 ring-white">
                       {totalItems}
                     </span>
                   )}
@@ -161,20 +191,45 @@ export default function Header() {
                             : "text-slate-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 rounded-xl"
                         }`}
                       >
-                        <LayoutDashboard size={18} /> Dashboard
+                        <LayoutDashboard size={18} /> Admin Dashboard
                       </Link>
-                    ) : (
+                    ) : isMerchant ? (
                       <Link
-                        href="/orders"
+                        href="/merchant"
                         onClick={() => setIsProfileOpen(false)}
                         className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all duration-200 ${
-                          isActive("/orders")
-                            ? "bg-slate-100 text-slate-900"
-                            : "text-slate-700 hover:bg-slate-50 active:scale-95 rounded-xl"
+                          isActive("/merchant")
+                            ? "bg-blue-50 text-blue-600"
+                            : "text-slate-700 hover:bg-blue-50 hover:text-blue-600 active:scale-95 rounded-xl"
                         }`}
                       >
-                        <ShoppingBag size={18} /> My Orders
+                        <LayoutDashboard size={18} /> Merchant Portal
                       </Link>
+                    ) : (
+                      <>
+                        <Link
+                          href="/orders"
+                          onClick={() => setIsProfileOpen(false)}
+                          className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all duration-200 ${
+                            isActive("/orders")
+                              ? "bg-slate-100 text-slate-900"
+                              : "text-slate-700 hover:bg-slate-50 active:scale-95 rounded-xl"
+                          }`}
+                        >
+                          <ShoppingBag size={18} /> My Orders
+                        </Link>
+                        <Link
+                          href="/account"
+                          onClick={() => setIsProfileOpen(false)}
+                          className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all duration-200 ${
+                            isActive("/account")
+                              ? "bg-slate-100 text-slate-900"
+                              : "text-slate-700 hover:bg-slate-50 active:scale-95 rounded-xl"
+                          }`}
+                        >
+                          <UserIcon size={18} /> Account & Addresses
+                        </Link>
+                      </>
                     )}
 
                     <button
@@ -273,7 +328,19 @@ export default function Header() {
                         : "text-blue-600 hover:bg-blue-50 active:scale-95"
                     }`}
                   >
-                    Dashboard
+                    Admin Dashboard
+                  </Link>
+                ) : isMerchant ? (
+                  <Link
+                    href="/merchant"
+                    onClick={() => setIsMenuOpen(false)}
+                    className={`py-3 px-4 rounded-xl transition-all duration-200 font-semibold ${
+                      isActive("/merchant")
+                        ? "bg-blue-50 text-blue-600"
+                        : "text-blue-600 hover:bg-blue-50 active:scale-95"
+                    }`}
+                  >
+                    Merchant Portal
                   </Link>
                 ) : (
                   <>
@@ -287,6 +354,17 @@ export default function Header() {
                       }`}
                     >
                       My Orders
+                    </Link>
+                    <Link
+                      href="/account"
+                      onClick={() => setIsMenuOpen(false)}
+                      className={`py-3 px-4 rounded-xl transition-all duration-200 ${
+                        isActive("/account")
+                          ? "bg-slate-100 text-slate-900 font-semibold"
+                          : "hover:bg-blue-50 hover:text-blue-600 active:scale-95"
+                      }`}
+                    >
+                      Account & Addresses
                     </Link>
                     <Link
                       href="/cart"

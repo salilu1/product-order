@@ -2,155 +2,122 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Circle, XCircle } from "lucide-react";
+import { XCircle, CreditCard, Loader2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/Toast";
 
 export default function OrderClientActions({
   orderId,
   currentStatus,
-  isAdmin,
   isOwner,
-  payments,
-}: any) {
+  isPaid,
+}: {
+  orderId: string;
+  currentStatus: string;
+  isOwner: boolean;
+  isPaid: boolean;
+}) {
   const router = useRouter();
+  const { success, error: showError } = useToast();
   const [loading, setLoading] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
-  const statuses = ["PENDING", "PROCESSING", "COMPLETED"];
-  const currentStep = statuses.indexOf(currentStatus);
-
-  async function updateStatus(newStatus: string) {
-    if (!confirm(`Move order to ${newStatus}?`)) return;
-    setLoading(true);
-    const res = await fetch(`/api/orders/${orderId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: newStatus }),
-    });
-    if (res.ok) router.refresh();
-    else alert("Update failed");
-    setLoading(false);
-  }
-
-  async function retryPayment(paymentId: string) {
+  async function handleCancelOrder() {
     setLoading(true);
     try {
-      const res = await fetch("/api/payments/chapa/retry", {
-        method: "POST",
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentId }),
+        body: JSON.stringify({ status: "CANCELLED" }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Retry failed");
-      if (!data.checkoutUrl) throw new Error("Missing checkout URL");
-      window.location.href = data.checkoutUrl;
-    } catch (err: any) {
-      alert(err.message || "Payment retry failed");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Cancellation failed");
+
+      success("Order cancelled");
+      setCancelOpen(false);
+      router.refresh();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Cancellation failed");
     } finally {
       setLoading(false);
     }
   }
 
+  async function handlePayNow() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/payments/chapa/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.checkoutUrl) {
+        throw new Error(data?.error || "Unable to initialize Chapa payment");
+      }
+      window.location.href = data.checkoutUrl;
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Payment failed");
+      setLoading(false);
+    }
+  }
+
+  if (!isOwner) return null;
+
+  const canPay =
+    !isPaid && currentStatus !== "CANCELLED" && currentStatus !== "REFUNDED";
+  const canCancel = currentStatus === "PENDING";
+
+  if (!canPay && !canCancel) return null;
+
   return (
-    <div className="space-y-6">
-      {/* Status Stepper */}
-      {currentStatus !== "CANCELLED" && (
-        <div className="bg-white border border-slate-100 rounded-[2rem] p-8">
-          <div className="flex justify-between items-start">
-            {statuses.map((s, i) => (
-              <div key={s} className="flex flex-col items-center flex-1 relative">
-                {i !== 0 && (
-                  <div
-                    className={`absolute top-5 right-1/2 w-full h-1 -translate-y-1/2 z-0 ${
-                      i <= currentStep ? "bg-blue-600" : "bg-slate-100"
-                    }`}
-                  />
-                )}
-                <div
-                  className={`relative z-10 w-10 h-10 rounded-full flex items-center justify-center border-4 ${
-                    i < currentStep
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : i === currentStep
-                      ? "bg-white border-blue-600 text-blue-600"
-                      : "bg-white border-slate-100 text-slate-300"
-                  }`}
-                >
-                  {i < currentStep ? <CheckCircle2 className="w-6 h-6" /> : <Circle className="w-4 h-4 fill-current" />}
-                </div>
-                <span
-                  className={`mt-3 text-xs font-black tracking-widest uppercase ${
-                    i <= currentStep ? "text-blue-600" : "text-slate-300"
-                  }`}
-                >
-                  {s}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+    <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-slate-600 font-medium">
+        {canPay
+          ? "Complete your payment via Chapa to start merchant fulfillment."
+          : "Need to cancel this pending order?"}
+      </p>
 
-      {/* Admin Controls */}
-      {isAdmin && (
-        <div className="bg-slate-50 border border-slate-200 border-dashed rounded-[2rem] p-8">
-          <p className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-6">
-            Administrator Controls
-          </p>
-          <div className="flex gap-3 flex-wrap">
-            {["PENDING", "PROCESSING", "COMPLETED", "CANCELLED"].map((s) => (
-              <button
-                key={s}
-                disabled={loading || s === currentStatus}
-                onClick={() => updateStatus(s)}
-                className={`px-6 py-3 rounded-2xl font-bold transition-all active:scale-95 ${
-                  s === currentStatus
-                    ? "bg-white text-slate-400 border border-slate-200"
-                    : s === "CANCELLED"
-                    ? "bg-red-50 text-red-600 hover:bg-red-100"
-                    : "bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-100"
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Owner Cancel */}
-      {isOwner && currentStatus === "PENDING" && !isAdmin && (
-        <button
-          onClick={() => updateStatus("CANCELLED")}
-          className="w-full bg-red-50 text-red-600 py-4 rounded-2xl font-bold hover:bg-red-100 transition-all border border-red-100"
-        >
-          Request Cancellation
-        </button>
-      )}
-
-      {/* Cancelled Banner */}
-      {currentStatus === "CANCELLED" && (
-        <div className="bg-red-50 border border-red-100 rounded-[2rem] p-8 flex items-center gap-4">
-          <XCircle className="w-10 h-10 text-red-600" />
-          <div>
-            <h3 className="font-black text-red-600 text-lg">Order Cancelled</h3>
-            <p className="text-red-500 font-medium">
-              This order is no longer active and has been removed from the delivery queue.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Retry Failed Payments */}
-      {payments?.map((p: any) =>
-        p.status === "FAILED" && currentStatus !== "CANCELLED" ? (
+      <div className="flex flex-wrap gap-2.5">
+        {canPay && (
           <button
-            key={p.id}
-            onClick={() => retryPayment(p.id)}
+            type="button"
             disabled={loading}
-            className="w-full bg-rose-50 text-rose-600 py-3 rounded-2xl font-bold hover:bg-rose-100 transition-all border border-rose-100"
+            onClick={handlePayNow}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-teal-700 text-white text-xs font-bold transition disabled:opacity-50"
           >
-            Retry Failed Payment
+            {loading ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <CreditCard size={14} />
+            )}
+            Pay with Chapa
           </button>
-        ) : null
-      )}
+        )}
+
+        {canCancel && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => setCancelOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition disabled:opacity-50"
+          >
+            <XCircle size={14} />
+            Cancel Order
+          </button>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onConfirm={handleCancelOrder}
+        loading={loading}
+        destructive
+        title="Cancel Pending Order"
+        description="Are you sure you want to cancel this order? Pending merchant sub-orders will be cancelled as well."
+        confirmLabel="Cancel Order"
+      />
     </div>
   );
 }

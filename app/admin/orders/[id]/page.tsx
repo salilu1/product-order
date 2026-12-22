@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
+import { requireAdmin, isAuthError, SAFE_USER_SELECT } from "@/lib/auth/rbac";
+import { formatCurrency } from "@/lib/format";
 import UpdateStatusSelect from "@/app/components/admin/UpdateStatusSelect";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -21,12 +23,15 @@ export default async function AdminOrderDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) redirect("/login");
+
   const { id } = await params;
 
   const order = await prisma.order.findUnique({
     where: { id },
     include: {
-      user: true,
+      user: { select: SAFE_USER_SELECT },
       items: { include: { product: true } },
       payments: { orderBy: { createdAt: "desc" } },
     },
@@ -116,7 +121,7 @@ export default async function AdminOrderDetailPage({
                       Chapa Verified Total
                     </p>
                     <h2 className="text-5xl font-black">
-                      ${totalPaid.toFixed(2)}
+                      {formatCurrency(totalPaid, order.currency)}
                     </h2>
                   </div>
                   {isPaid ? (
@@ -134,7 +139,7 @@ export default async function AdminOrderDetailPage({
                     <p className="text-[10px] font-bold uppercase opacity-60">
                       Order Goal
                     </p>
-                    <p className="font-bold">${orderTotal.toFixed(2)}</p>
+                    <p className="font-bold">{formatCurrency(orderTotal, order.currency)}</p>
                   </div>
                   <div className="bg-white/10 px-4 py-2 rounded-2xl backdrop-blur-md border border-white/10">
                     <p className="text-[10px] font-bold uppercase opacity-60">
@@ -176,13 +181,13 @@ export default async function AdminOrderDetailPage({
                         {item.product.name}
                       </h4>
                       <p className="text-sm text-slate-500 font-medium">
-                        Qty: {item.quantity} • ${Number(item.price).toFixed(2)}{" "}
+                        Qty: {item.quantity} • {formatCurrency(Number(item.price), order.currency)}{" "}
                         ea
                       </p>
                     </div>
                     <div className="text-right">
                       <p className="font-black text-slate-900 text-lg">
-                        ${(Number(item.price) * item.quantity).toFixed(2)}
+                        {formatCurrency(Number(item.price) * item.quantity, order.currency)}
                       </p>
                     </div>
                   </div>
@@ -227,7 +232,7 @@ export default async function AdminOrderDetailPage({
                       </div>
                       <div className="flex items-center gap-4">
                         <span className="text-sm font-black text-slate-900">
-                          ${Number(p.amount).toFixed(2)}
+                          {formatCurrency(Number(p.amount), p.currency)}
                         </span>
                         <span
                           className={`text-[10px] font-black px-3 py-1 rounded-full uppercase ${

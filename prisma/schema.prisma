@@ -8,169 +8,28 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-model category {
-  id          String          @id @default(uuid())
-  name        String
-  slug        String          @unique(map: "Category_slug_key")
-  description String?
-  status      category_status @default(ACTIVE)
-  createdAt   DateTime        @default(now())
-  product     product[]
-
-  @@index([slug], map: "Category_slug_idx")
-}
-
-model order {
-  id        String       @id @default(uuid())
-  userId    String
-  status    order_status @default(PENDING)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
-
-  user      user         @relation(fields: [userId], references: [id], map: "Order_userId_fkey")
-  items     orderitem[]
-  payments  payment[]
-
-  @@index([status], map: "Order_status_idx")
-  @@index([userId], map: "Order_userId_idx")
-}
-
-model orderitem {
-  id        String  @id @default(uuid())
-  orderId   String
-  productId String
-  quantity  Int
-  price     Decimal @db.Decimal(10, 2)
-
-  order     order   @relation(fields: [orderId], references: [id], map: "OrderItem_orderId_fkey")
-  product   product @relation(fields: [productId], references: [id], map: "OrderItem_productId_fkey")
-
-  @@index([orderId], map: "OrderItem_orderId_idx")
-  @@index([productId], map: "OrderItem_productId_idx")
-}
-
-model product {
-  id          String         @id @default(uuid())
-  name        String
-  description String
-  price       Decimal        @db.Decimal(10, 2)
-  stock       Int
-  imageUrl    String
-  status      product_status @default(ACTIVE)
-  categoryId  String
-  createdAt   DateTime       @default(now())
-
-  orderitem   orderitem[]
-  cartItem    cartItem[]
-  category    category       @relation(fields: [categoryId], references: [id], map: "Product_categoryId_fkey")
-
-  @@index([categoryId], map: "Product_categoryId_idx")
-  @@index([status], map: "Product_status_idx")
-}
-
-model user {
-  id        String    @id @default(uuid())
-  email     String    @unique
-  password  String
-
-  firstName String?
-  lastName  String?
-  phoneNumber String?
-
-  role      user_role @default(USER)
-  createdAt DateTime  @default(now())
-
-  order     order[]
-  payments  payment[]
-  cart      cart?
-}
-
-
-model cart {
-  id        String   @id @default(uuid())
-  userId    String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user      user       @relation(fields: [userId], references: [id], map: "Cart_userId_fkey")
-  items     cartItem[]
-
-  @@index([userId], map: "Cart_userId_idx")
-}
-
-model cartItem {
-  id        String  @id @default(uuid())
-  cartId    String
-  productId String
-  quantity  Int
-  price     Decimal @db.Decimal(10, 2)
-
-  cart      cart    @relation(fields: [cartId], references: [id])
-  product   product @relation(fields: [productId], references: [id])
-
-  @@unique([cartId, productId], name: "cartId_productId")
-}
-
-model payment {
-  id          String           @id @default(uuid())
-
-  // ✅ allow multiple payments per order (removed unique)
-  orderId     String
-  userId      String
-
-  provider    payment_provider @default(CHAPA)
-
-  // Chapa identifiers
-  txRef       String           @unique
-  chapaTxnId  String?
-  checkoutUrl String?
-
-  // amounts
-  amount      Decimal          @db.Decimal(10, 2)
-  currency    String           @default("ETB")
-
-  // status tracking
-  status        payment_status @default(PENDING)
-  failureReason String?
-  verifiedAt    DateTime?
-
-  // raw response (optional but very useful)
-  chapaRaw    Json?
-
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-
-  order       order            @relation(fields: [orderId], references: [id])
-  user        user             @relation(fields: [userId], references: [id])
-
-  @@index([orderId], map: "Payment_orderId_idx")
-  @@index([userId], map: "Payment_userId_idx")
-  @@index([status], map: "Payment_status_idx")
-}
-
-enum payment_status {
-  PENDING
-  SUCCESS
-  FAILED
-  CANCELLED
-}
-
-enum payment_provider {
-  CHAPA
-}
-
-enum order_status {
-  PENDING
-  PROCESSING
-  COMPLETED
-  CANCELLED
-  FAILED
-}
-
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────────────────
 
 enum user_role {
   ADMIN
-  USER
+  MERCHANT
+  CUSTOMER
+}
+
+enum merchant_status {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum store_status {
+  PENDING
+  ACTIVE
+  INACTIVE
+  SUSPENDED
 }
 
 enum category_status {
@@ -179,6 +38,468 @@ enum category_status {
 }
 
 enum product_status {
+  DRAFT
   ACTIVE
   INACTIVE
+  ARCHIVED
+}
+
+enum stock_movement_type {
+  INITIAL
+  SALE
+  RESTOCK
+  ADJUSTMENT
+  RETURN
+  CANCELLATION
+}
+
+enum order_status {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PARTIALLY_SHIPPED
+  SHIPPED
+  PARTIALLY_DELIVERED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  FAILED
+  REFUNDED
+}
+
+enum merchant_order_status {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REJECTED
+}
+
+enum payment_status {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum payment_provider {
+  CHAPA
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IDENTITY & MULTI-VENDOR OWNERSHIP
+// ─────────────────────────────────────────────────────────────────────────────
+
+model user {
+  id          String    @id @default(uuid())
+  email       String    @unique
+  password    String
+  firstName   String?
+  lastName    String?
+  phoneNumber String?
+  avatarUrl   String?
+  role        user_role @default(CUSTOMER)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  merchantProfile merchantProfile?
+  addresses       address[]
+  cart            cart?
+  order           order[]
+  payments        payment[]
+  stockMovements  stockMovement[]
+  reviews         productReview[]
+  notifications   notification[]
+  auditLogs       auditLog[]
+  passwordResets  passwordResetToken[]
+
+  @@index([role], map: "User_role_idx")
+  @@index([isActive], map: "User_isActive_idx")
+}
+
+model merchantProfile {
+  id              String          @id @default(uuid())
+  userId          String          @unique
+  businessName    String
+  businessEmail   String?
+  businessPhone   String?
+  taxId           String?
+  description     String?
+  status          merchant_status @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user  user   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store store?
+
+  @@index([status], map: "MerchantProfile_status_idx")
+}
+
+model store {
+  id                String       @id @default(uuid())
+  merchantProfileId String       @unique
+  name              String
+  slug              String       @unique
+  description       String?
+  logoUrl           String?
+  bannerUrl         String?
+  contactEmail      String?
+  contactPhone      String?
+  address           String?
+  city              String?
+  status            store_status @default(PENDING)
+  commissionRate    Decimal      @default(0) @db.Decimal(5, 2)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  merchantProfile merchantProfile @relation(fields: [merchantProfileId], references: [id], onDelete: Cascade)
+  products        product[]
+  merchantOrders  merchantOrder[]
+  orderItems      orderitem[]
+
+  @@index([status], map: "Store_status_idx")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CATALOG & INVENTORY
+// ─────────────────────────────────────────────────────────────────────────────
+
+model category {
+  id          String          @id @default(uuid())
+  name        String
+  slug        String          @unique(map: "Category_slug_key")
+  description String?
+  imageUrl    String?
+  status      category_status @default(ACTIVE)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
+
+  product product[]
+
+  @@index([status], map: "Category_status_idx")
+}
+
+model product {
+  id                String         @id @default(uuid())
+  name              String
+  slug              String?        @unique
+  sku               String?
+  description       String
+  price             Decimal        @db.Decimal(10, 2)
+  discountPrice     Decimal?       @db.Decimal(10, 2)
+  stock             Int
+  lowStockThreshold Int            @default(5)
+  imageUrl          String
+  status            product_status @default(ACTIVE)
+  categoryId        String
+  storeId           String
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @default(now()) @updatedAt
+
+  category       category        @relation(fields: [categoryId], references: [id], onDelete: Restrict, map: "Product_categoryId_fkey")
+  store          store           @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  images         productImage[]
+  stockMovements stockMovement[]
+  reviews        productReview[]
+  orderitem      orderitem[]
+  cartItem       cartItem[]
+
+  @@unique([storeId, sku], map: "Product_storeId_sku_key")
+  @@index([categoryId], map: "Product_categoryId_idx")
+  @@index([storeId], map: "Product_storeId_idx")
+  @@index([status], map: "Product_status_idx")
+}
+
+model productImage {
+  id        String   @id @default(uuid())
+  productId String
+  url       String
+  altText   String?
+  sortOrder Int      @default(0)
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  product product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId], map: "ProductImage_productId_idx")
+}
+
+model stockMovement {
+  id             String              @id @default(uuid())
+  productId      String
+  type           stock_movement_type
+  quantityChange Int
+  previousStock  Int
+  newStock       Int
+  reason         String?
+  referenceId    String?
+  performedById  String?
+  createdAt      DateTime            @default(now())
+
+  product     product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  performedBy user?   @relation(fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@index([productId], map: "StockMovement_productId_idx")
+  @@index([type], map: "StockMovement_type_idx")
+  @@index([createdAt], map: "StockMovement_createdAt_idx")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CUSTOMER ADDRESSES & CART
+// ─────────────────────────────────────────────────────────────────────────────
+
+model address {
+  id           String   @id @default(uuid())
+  userId       String
+  label        String?
+  fullName     String
+  phoneNumber  String
+  addressLine1 String
+  addressLine2 String?
+  city         String
+  region       String?
+  postalCode   String?
+  country      String   @default("Ethiopia")
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "Address_userId_idx")
+}
+
+model cart {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  user       @relation(fields: [userId], references: [id], onDelete: Cascade, map: "Cart_userId_fkey")
+  items cartItem[]
+
+  @@index([userId], map: "Cart_userId_idx")
+}
+
+model cartItem {
+  id        String   @id @default(uuid())
+  cartId    String
+  productId String
+  quantity  Int
+  price     Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  cart    cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId], name: "cartId_productId")
+  @@index([productId], map: "CartItem_productId_idx")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MULTI-VENDOR ORDERS (PARENT ORDER -> MERCHANT SUB-ORDERS -> ITEMS)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model order {
+  id                   String       @id @default(uuid())
+  orderNumber          String       @unique
+  userId               String
+  status               order_status @default(PENDING)
+  currency             String       @default("ETB")
+  subtotal             Decimal      @default(0) @db.Decimal(10, 2)
+  discountTotal        Decimal      @default(0) @db.Decimal(10, 2)
+  shippingFee          Decimal      @default(0) @db.Decimal(10, 2)
+  totalAmount          Decimal      @default(0) @db.Decimal(10, 2)
+  shippingFullName     String?
+  shippingPhone        String?
+  shippingAddressLine1 String?
+  shippingAddressLine2 String?
+  shippingCity         String?
+  shippingRegion       String?
+  customerNotes        String?
+  cancellationReason   String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @default(now()) @updatedAt
+
+  user           user            @relation(fields: [userId], references: [id], onDelete: Restrict, map: "Order_userId_fkey")
+  merchantOrders merchantOrder[]
+  items          orderitem[]
+  payments       payment[]
+
+  @@index([status], map: "Order_status_idx")
+  @@index([userId], map: "Order_userId_idx")
+  @@index([createdAt], map: "Order_createdAt_idx")
+}
+
+model merchantOrder {
+  id               String                @id @default(uuid())
+  orderNumber      String                @unique
+  orderId          String
+  storeId          String
+  status           merchant_order_status @default(PENDING)
+  subtotal         Decimal               @db.Decimal(10, 2)
+  shippingFee      Decimal               @default(0) @db.Decimal(10, 2)
+  commissionAmount Decimal               @default(0) @db.Decimal(10, 2)
+  totalAmount      Decimal               @db.Decimal(10, 2)
+  merchantNotes    String?
+  rejectionReason  String?
+  trackingNumber   String?
+  confirmedAt      DateTime?
+  shippedAt        DateTime?
+  deliveredAt      DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  order order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  store store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  items orderitem[]
+
+  @@unique([orderId, storeId], map: "MerchantOrder_orderId_storeId_key")
+  @@index([orderId], map: "MerchantOrder_orderId_idx")
+  @@index([storeId], map: "MerchantOrder_storeId_idx")
+  @@index([status], map: "MerchantOrder_status_idx")
+  @@index([createdAt], map: "MerchantOrder_createdAt_idx")
+}
+
+model orderitem {
+  id              String  @id @default(uuid())
+  orderId         String
+  merchantOrderId String
+  productId       String
+  storeId         String
+  productName     String
+  productSku      String?
+  productImageUrl String?
+  storeName       String
+  quantity        Int
+  price           Decimal @db.Decimal(10, 2)
+  subtotal        Decimal @default(0) @db.Decimal(10, 2)
+
+  order         order         @relation(fields: [orderId], references: [id], onDelete: Cascade, map: "OrderItem_orderId_fkey")
+  merchantOrder merchantOrder @relation(fields: [merchantOrderId], references: [id], onDelete: Cascade)
+  product       product       @relation(fields: [productId], references: [id], onDelete: Restrict, map: "OrderItem_productId_fkey")
+  store         store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([orderId], map: "OrderItem_orderId_idx")
+  @@index([merchantOrderId], map: "OrderItem_merchantOrderId_idx")
+  @@index([productId], map: "OrderItem_productId_idx")
+  @@index([storeId], map: "OrderItem_storeId_idx")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAYMENTS & TRANSACTION AUDIT TRAIL
+// ─────────────────────────────────────────────────────────────────────────────
+
+model payment {
+  id            String           @id @default(uuid())
+  orderId       String
+  userId        String
+  provider      payment_provider @default(CHAPA)
+  txRef         String           @unique
+  chapaTxnId    String?
+  checkoutUrl   String?
+  amount        Decimal          @db.Decimal(10, 2)
+  currency      String           @default("ETB")
+  status        payment_status   @default(PENDING)
+  failureReason String?
+  verifiedAt    DateTime?
+  chapaRaw      Json?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  order        order                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  user         user                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions paymentTransaction[]
+
+  @@index([orderId], map: "Payment_orderId_idx")
+  @@index([userId], map: "Payment_userId_idx")
+  @@index([status], map: "Payment_status_idx")
+}
+
+model paymentTransaction {
+  id        String         @id @default(uuid())
+  paymentId String
+  eventType String
+  status    payment_status
+  payload   Json?
+  createdAt DateTime       @default(now())
+
+  payment payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId], map: "PaymentTransaction_paymentId_idx")
+  @@index([createdAt], map: "PaymentTransaction_createdAt_idx")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REVIEWS, NOTIFICATIONS & AUDIT LOGS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model productReview {
+  id        String   @id @default(uuid())
+  productId String
+  userId    String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    user    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId], map: "ProductReview_productId_userId_key")
+  @@index([productId], map: "ProductReview_productId_idx")
+}
+
+model notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead], map: "Notification_userId_isRead_idx")
+}
+
+model auditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor user? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId], map: "AuditLog_entity_idx")
+  @@index([actorId], map: "AuditLog_actorId_idx")
+  @@index([createdAt], map: "AuditLog_createdAt_idx")
+}
+
+model passwordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "PasswordResetToken_userId_idx")
+  @@index([expiresAt], map: "PasswordResetToken_expiresAt_idx")
 }

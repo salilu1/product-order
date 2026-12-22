@@ -1,17 +1,18 @@
-// src/app/api/users/register/route.ts
+import { NextResponse } from "next/server";
+import { ZodError } from "zod";
 import { prisma } from "@/lib/prisma";
 import { registerSchema } from "@/lib/validators/auth.schema";
 import bcrypt from "bcrypt";
-import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-
-    const { firstName, lastName, email, phoneNumber, password } = registerSchema.parse(body);
+    const { firstName, lastName, email, phoneNumber, password } =
+      registerSchema.parse(body);
 
     const existingUser = await prisma.user.findUnique({
       where: { email },
+      select: { id: true },
     });
 
     if (existingUser) {
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    // Public registration strictly assigns CUSTOMER role (never trusts client input)
     await prisma.user.create({
       data: {
         firstName,
@@ -30,6 +32,8 @@ export async function POST(req: Request) {
         email,
         phoneNumber,
         password: hashedPassword,
+        role: "CUSTOMER",
+        isActive: true,
       },
     });
 
@@ -37,11 +41,10 @@ export async function POST(req: Request) {
       { message: "User registered successfully" },
       { status: 201 }
     );
-  } catch (err: any) {
-    // Zod validation error
-    if (err?.name === "ZodError") {
+  } catch (err) {
+    if (err instanceof ZodError) {
       return NextResponse.json(
-        { message: err.errors?.[0]?.message || "Invalid input" },
+        { message: err.issues[0]?.message || "Invalid input" },
         { status: 400 }
       );
     }

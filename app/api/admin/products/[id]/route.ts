@@ -1,20 +1,26 @@
 import { NextResponse } from "next/server";
+import { ZodError } from "zod";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin, isAuthError } from "@/lib/auth/rbac";
 import { updateProductSchema } from "@/lib/validators/product";
-import { requireAuth } from "@/lib/rbac";
 import { uploadImage, deleteImage } from "@/lib/supabase";
 
-type RouteProps = {
-  params: Promise<{ id: string }>;
-};
+type RouteProps = { params: Promise<{ id: string }> };
 
-// ✅ GET single product
+// ADMIN only GET single product
 export async function GET(_: Request, { params }: RouteProps) {
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
+
   const { id } = await params;
 
   const product = await prisma.product.findUnique({
     where: { id },
-    include: { category: true },
+    include: {
+      category: { select: { id: true, name: true } },
+      store: { select: { id: true, name: true, slug: true, status: true } },
+      images: { orderBy: { sortOrder: "asc" } },
+    },
   });
 
   if (!product) {
@@ -24,100 +30,137 @@ export async function GET(_: Request, { params }: RouteProps) {
   return NextResponse.json(product);
 }
 
-// ✅ PUT update product (Admin only)
+// ADMIN PUT update product
 export async function PUT(req: Request, { params }: RouteProps) {
-  const auth = await requireAuth("ADMIN");
-  if (auth instanceof NextResponse) return auth;
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
 
   const { id } = await params;
 
   try {
     const formData = await req.formData();
-    
-    // Extract data from FormData
-    const name = formData.get("name") as string | null;
-    const description = formData.get("description") as string | null;
-    const price = formData.get("price") ? Number(formData.get("price")) : undefined;
-    const stock = formData.get("stock") ? Number(formData.get("stock")) : undefined;
-    const categoryId = formData.get("categoryId") as string | null;
-    const image = formData.get("image") as File | null;
 
-    // Validate with Zod (allow partial updates)
-    const validatedData = updateProductSchema.parse({
-      ...(name && { name }),
-      ...(description && { description }),
-      ...(price !== undefined && { price }),
-      ...(stock !== undefined && { stock }),
-      ...(categoryId && { categoryId }),
+    const parsed = updateProductSchema.parse({
+      ...(formData.get("name") !== null && { name: formData.get("name") }),
+      ...(formData.get("description") !== null && {
+        description: formData.get("description"),
+      }),
+      ...(formData.get("price") !== null && { price: formData.get("price") }),
+      ...(formData.get("discountPrice") !== null && {
+        discountPrice: formData.get("discountPrice")
+          ? formData.get("discountPrice")
+          : null,
+      }),
+      ...(formData.get("stock") !== null && { stock: formData.get("stock") }),
+      ...(formData.get("categoryId") !== null && {
+        categoryId: formData.get("categoryId"),
+      }),
+      ...(formData.get("status") !== null && { status: formData.get("status") }),
     });
 
-    // If category is being updated, check if it's active
-    if (validatedData.categoryId) {
+    if (parsed.categoryId) {
       const category = await prisma.category.findFirst({
-        where: { id: validatedData.categoryId, status: "ACTIVE" },
+        where: { id: parsed.categoryId, status: "ACTIVE" },
+        select: { id: true },
       });
       if (!category) {
         return NextResponse.json({ error: "Inactive category" }, { status: 400 });
       }
     }
 
-    // Prepare update payload
-    let updatePayload: any = { ...validatedData };
-
-    // Handle image update if a new file was provided
-    if (image && typeof image !== "string" && image.size > 0) {
-      // Fetch current product to get the old image URL
-      const currentProduct = await prisma.product.findUnique({
-        where: { id },
-        select: { imageUrl: true },
-      });
-
-      // Upload the new image to Supabase Storage
-      const imageUrl = await uploadImage(image);
-      updatePayload.imageUrl = imageUrl;
-
-      // Delete the old image from Supabase Storage
-      if (currentProduct?.imageUrl) {
-        await deleteImage(currentProduct.imageUrl);
-      }
-    }
-
-    const updatedProduct = await prisma.product.update({
-      where: { id },
-      data: updatePayload,
-      include: { category: true },
-    });
-
-    return NextResponse.json(updatedProduct);
-  } catch (e: any) {
-    console.error("UPDATE ERROR:", e);
-    return NextResponse.json({ error: e.message || "Update failed" }, { status: 400 });
-  }
-}
-
-// ✅ DELETE product (Admin only)
-export async function DELETE(_: Request, { params }: RouteProps) {
-  const auth = await requireAuth("ADMIN");
-  if (auth instanceof NextResponse) return auth;
-
-  const { id } = await params;
-
-  try {
-    // Fetch product to get the image URL before deleting
-    const product = await prisma.product.findUnique({
+    const currentProduct = await prisma.product.findUnique({
       where: { id },
       select: { imageUrl: true },
     });
 
+    if (!currentProduct) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    const image = formData.get("image");
+    let newImageUrl: string | undefined;
+    if (image instanceof File && image.size > 0) {
+      newImageUrl = await uploadImage(image);
+    }
+
+    const updatedProduct = await prisma.product.update({
+      where: { id },
+      data: {
+        ...(parsed.name !== undefined && { name: parsed.name }),
+        ...(parsed.description !== undefined && { description: parsed.description }),
+        ...(parsed.price !== undefined && { price: parsed.price.toFixed(2) }),
+        ...(parsed.discountPrice !== undefined && {
+          discountPrice:
+            parsed.discountPrice !== null ? parsed.discountPrice.toFixed(2) : null,
+        }),
+        ...(parsed.stock !== undefined && { stock: parsed.stock }),
+        ...(parsed.categoryId !== undefined && { categoryId: parsed.categoryId }),
+        ...(parsed.status !== undefined && { status: parsed.status }),
+        ...(newImageUrl !== undefined && { imageUrl: newImageUrl }),
+      },
+      include: { category: { select: { id: true, name: true } } },
+    });
+
+    if (newImageUrl && currentProduct.imageUrl) {
+      await deleteImage(currentProduct.imageUrl);
+    }
+
+    return NextResponse.json(updatedProduct);
+  } catch (err) {
+    if (err instanceof ZodError) {
+      return NextResponse.json(
+        { error: err.issues[0]?.message || "Invalid input" },
+        { status: 400 }
+      );
+    }
+    console.error("ADMIN UPDATE PRODUCT ERROR:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Update failed" },
+      { status: 400 }
+    );
+  }
+}
+
+// ADMIN DELETE product (archives safely if referenced by historical orders)
+export async function DELETE(_: Request, { params }: RouteProps) {
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
+
+  const { id } = await params;
+
+  try {
+    const product = await prisma.product.findUnique({
+      where: { id },
+      select: {
+        imageUrl: true,
+        _count: { select: { orderitem: true } },
+      },
+    });
+
+    if (!product) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
+
+    if (product._count.orderitem > 0) {
+      await prisma.product.update({
+        where: { id },
+        data: { status: "ARCHIVED" },
+      });
+      return NextResponse.json({
+        message: "Product archived because it exists in historical orders",
+        archived: true,
+      });
+    }
+
     await prisma.product.delete({ where: { id } });
 
-    // Delete image from Supabase Storage
-    if (product?.imageUrl) {
+    if (product.imageUrl) {
       await deleteImage(product.imageUrl);
     }
 
     return NextResponse.json({ message: "Product deleted" });
   } catch (error) {
+    console.error("ADMIN DELETE PRODUCT ERROR:", error);
     return NextResponse.json({ error: "Delete failed" }, { status: 500 });
   }
 }

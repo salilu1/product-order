@@ -1,227 +1,282 @@
 "use client";
 
 import Link from "next/link";
-import { useCart } from "@/context/CartContext";
-import { useState, useMemo } from "react";
-import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag } from "lucide-react";
-
-type CartItem = {
-  productId: string;
-  name: string;
-  imageUrl: string;
-  price: number;
-  quantity: number;
-};
+import Image from "next/image";
+import { useMemo, useState } from "react";
+import { useCart, type CartItem } from "@/context/CartContext";
+import { formatCurrency } from "@/lib/format";
+import { useToast } from "@/components/ui/Toast";
+import { EmptyState } from "@/components/ui/Feedback";
+import {
+  Trash2,
+  Plus,
+  Minus,
+  ArrowLeft,
+  ShoppingBag,
+  Store,
+  ArrowRight,
+} from "lucide-react";
 
 export default function CartPage() {
   const { cartItems, updateCartItem, removeCartItem } = useCart();
-  const [loading, setLoading] = useState(false);
+  const { success, error: showError } = useToast();
+  const [busyProductId, setBusyProductId] = useState<string | null>(null);
+
+  const groupedByStore = useMemo(() => {
+    const groups = new Map<
+      string,
+      { storeName: string; storeSlug: string | null; items: CartItem[]; subtotal: number }
+    >();
+
+    for (const item of cartItems) {
+      const key = item.storeId || "default";
+      const existing = groups.get(key) ?? {
+        storeName: item.storeName || "Marketplace Store",
+        storeSlug: item.storeSlug ?? null,
+        items: [],
+        subtotal: 0,
+      };
+      existing.items.push(item);
+      existing.subtotal += item.price * item.quantity;
+      groups.set(key, existing);
+    }
+
+    return Array.from(groups.entries());
+  }, [cartItems]);
 
   const totalPrice = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
-    [cartItems],
+    [cartItems]
   );
 
   const totalItems = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
-    [cartItems],
+    [cartItems]
   );
 
-  const handleQuantityChange = async (productId: string, newQty: number) => {
+  async function handleQuantityChange(productId: string, newQty: number) {
     if (newQty < 1) return;
-    await updateCartItem(productId, newQty);
-  };
-
-  const handleRemoveItem = async (productId: string) => {
-    await removeCartItem(productId);
-  };
-
-  // Safe parse JSON
-  async function safeJson(res: Response) {
-    const text = await res.text();
+    setBusyProductId(productId);
     try {
-      return text ? JSON.parse(text) : null;
+      await updateCartItem(productId, newQty);
     } catch {
-      return { raw: text };
+      showError("Could not update quantity");
+    } finally {
+      setBusyProductId(null);
     }
   }
 
-  // Checkout or retry payment
-  const handleCheckout = async (orderId?: string) => {
-    if (cartItems.length === 0) return;
-    setLoading(true);
-
+  async function handleRemove(productId: string, name: string) {
+    setBusyProductId(productId);
     try {
-      // 1️⃣ Create order if no orderId (new checkout)
-      let orderData: any;
-      if (!orderId) {
-        const orderRes = await fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items: cartItems.map((i) => ({
-              productId: i.productId,
-              quantity: i.quantity,
-            })),
-          }),
-        });
-
-        orderData = await safeJson(orderRes);
-        if (!orderRes.ok) throw new Error(orderData?.error || "Order creation failed");
-      } else {
-        // Retry payment: pass existing orderId
-        orderData = { id: orderId };
-      }
-
-      // 2️⃣ Initialize payment with Chapa
-      const payRes = await fetch("/api/payments/chapa/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: orderData.id }),
-      });
-
-      const payData = await safeJson(payRes);
-      if (!payRes.ok) throw new Error(payData?.error || "Payment initialization failed");
-      if (!payData?.checkoutUrl) throw new Error("Missing checkout URL from Chapa");
-
-      // 3️⃣ Redirect to Chapa checkout
-      window.location.href = payData.checkoutUrl;
-    } catch (err: any) {
-      console.error(err);
-      alert(err.message || "Checkout failed");
+      await removeCartItem(productId);
+      success(`Removed ${name} from cart`);
+    } catch {
+      showError("Failed to remove item");
     } finally {
-      setLoading(false);
+      setBusyProductId(null);
     }
-  };
+  }
 
   if (cartItems.length === 0) {
     return (
-      <div className="max-w-7xl mx-auto px-6 py-20 text-center">
-        <div className="bg-slate-50 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-6">
-          <ShoppingBag className="w-10 h-10 text-slate-300" />
-        </div>
-        <h1 className="text-3xl font-black text-slate-900 mb-2">Your cart is empty</h1>
-        <p className="text-slate-500 mb-8">Looks like you haven't added anything yet.</p>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 bg-blue-600 text-white px-8 py-3 rounded-xl font-bold hover:bg-blue-700 transition-all active:scale-95"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Continue Shopping
-        </Link>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16">
+        <EmptyState
+          icon={<ShoppingBag className="w-6 h-6" />}
+          title="Your shopping cart is empty"
+          description="Browse products from verified merchants and add items from multiple stores into one unified cart."
+          action={
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-900 hover:bg-teal-700 text-white text-sm font-bold transition"
+            >
+              <ArrowLeft size={16} /> Continue Shopping
+            </Link>
+          }
+        />
       </div>
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-10">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-blue-600 transition-colors mb-6"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Back to Shopping
-      </Link>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+      <div>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900 mb-3"
+        >
+          <ArrowLeft size={14} /> Continue Shopping
+        </Link>
+        <h1 className="text-3xl font-extrabold text-slate-900">
+          Shopping Cart
+        </h1>
+        <p className="text-sm text-slate-500 mt-1">
+          {totalItems} item(s) across {groupedByStore.length} merchant store(s)
+        </p>
+      </div>
 
-      <h1 className="text-4xl font-black text-slate-900 mb-8">Shopping Cart</h1>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-        {/* ITEM LIST */}
-        <div className="lg:col-span-2 space-y-4">
-          {cartItems.map((item: CartItem) => (
-            <div
-              key={item.productId}
-              className="group flex flex-col sm:flex-row items-center gap-6 bg-white border border-slate-100 p-4 rounded-2xl hover:shadow-md transition-all"
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Store-grouped Cart Items */}
+        <div className="lg:col-span-2 space-y-6">
+          {groupedByStore.map(([storeKey, group]) => (
+            <section
+              key={storeKey}
+              className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs"
             >
-              <div className="relative w-full max-w-[180px] sm:w-48 aspect-square rounded-2xl overflow-hidden bg-gray-50 border border-slate-100 shadow-sm flex-shrink-0">
-                <img
-                  src={item.imageUrl}
-                  alt={item.name}
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-black/[0.02] pointer-events-none" />
-              </div>
-
-              <div className="flex-1 text-center sm:text-left">
-                <h2 className="text-lg font-bold text-slate-900">{item.name}</h2>
-                <p className="text-blue-600 font-bold mb-4">${item.price.toFixed(2)}</p>
-
-                <div className="flex items-center justify-center sm:justify-start gap-1">
-                  <button
-                    onClick={() => handleQuantityChange(item.productId, item.quantity - 1)}
-                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50"
-                    disabled={loading}
-                  >
-                    <Minus className="w-4 h-4 text-slate-600" />
-                  </button>
-
-                  <span className="w-10 text-center font-bold text-slate-900">{item.quantity}</span>
-
-                  <button
-                    onClick={() => handleQuantityChange(item.productId, item.quantity + 1)}
-                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-50"
-                    disabled={loading}
-                  >
-                    <Plus className="w-4 h-4 text-slate-600" />
-                  </button>
+              <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
+                  <Store size={16} className="text-teal-700" />
+                  {group.storeSlug ? (
+                    <Link
+                      href={`/stores/${group.storeSlug}`}
+                      className="hover:text-teal-700 transition"
+                    >
+                      {group.storeName}
+                    </Link>
+                  ) : (
+                    <span>{group.storeName}</span>
+                  )}
                 </div>
+                <span className="text-xs font-bold text-slate-500">
+                  Store Subtotal: {formatCurrency(group.subtotal)}
+                </span>
               </div>
 
-              <div className="flex flex-col items-end gap-2 pr-2">
-                <span className="text-xl font-black text-slate-900">
-                  ${(item.price * item.quantity).toFixed(2)}
-                </span>
-                <button
-                  onClick={() => handleRemoveItem(item.productId)}
-                  className="flex items-center gap-1 text-slate-400 hover:text-red-500 transition-colors text-sm font-medium disabled:opacity-50"
-                  disabled={loading}
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Remove
-                </button>
+              <div className="divide-y divide-slate-100">
+                {group.items.map((item) => {
+                  const busy = busyProductId === item.productId;
+                  const maxStock = item.stock ?? 999;
+                  return (
+                    <div
+                      key={item.productId}
+                      className="p-5 flex flex-col sm:flex-row sm:items-center gap-4"
+                    >
+                      <Link
+                        href={`/products/${item.productId}`}
+                        className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0"
+                      >
+                        <Image
+                          src={item.imageUrl}
+                          alt={item.name}
+                          fill
+                          sizes="80px"
+                          className="object-cover"
+                        />
+                      </Link>
+
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <Link
+                          href={`/products/${item.productId}`}
+                          className="font-bold text-slate-900 hover:text-teal-700 transition truncate block"
+                        >
+                          {item.name}
+                        </Link>
+                        <p className="text-xs font-semibold text-slate-500">
+                          {formatCurrency(item.price)} each
+                          {item.stock !== undefined && ` · ${item.stock} in stock`}
+                        </p>
+
+                        <div className="pt-2 flex items-center gap-3">
+                          <div className="inline-flex items-center border border-slate-200 rounded-lg">
+                            <button
+                              type="button"
+                              disabled={busy || item.quantity <= 1}
+                              onClick={() =>
+                                void handleQuantityChange(
+                                  item.productId,
+                                  item.quantity - 1
+                                )
+                              }
+                              aria-label="Decrease quantity"
+                              className="p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                              <Minus size={14} />
+                            </button>
+                            <span className="w-9 text-center text-xs font-bold text-slate-900">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busy || item.quantity >= maxStock}
+                              onClick={() =>
+                                void handleQuantityChange(
+                                  item.productId,
+                                  item.quantity + 1
+                                )
+                              }
+                              aria-label="Increase quantity"
+                              className="p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                              <Plus size={14} />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRemove(item.productId, item.name)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 hover:text-rose-600 transition"
+                          >
+                            <Trash2 size={14} /> Remove
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="sm:text-right">
+                        <p className="text-base font-extrabold text-slate-900">
+                          {formatCurrency(item.price * item.quantity)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
+            </section>
           ))}
         </div>
 
-        {/* ORDER SUMMARY */}
-        <div className="lg:col-span-1">
-          <div className="bg-slate-50 rounded-3xl p-8 sticky top-24">
-            <h2 className="text-xl font-black text-slate-900 mb-6">Order Summary</h2>
+        {/* Summary */}
+        <aside>
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 sticky top-24 space-y-5 shadow-xs">
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Order Summary
+            </h2>
 
-            <div className="space-y-4 mb-8">
+            <div className="space-y-3 text-sm">
               <div className="flex justify-between text-slate-600">
-                <span>Subtotal ({totalItems} items)</span>
-                <span className="font-medium">${totalPrice.toFixed(2)}</span>
+                <span>Items ({totalItems})</span>
+                <span className="font-semibold text-slate-900">
+                  {formatCurrency(totalPrice)}
+                </span>
               </div>
-
               <div className="flex justify-between text-slate-600">
-                <span>Shipping</span>
-                <span className="text-green-600 font-medium">Free</span>
+                <span>Participating Stores</span>
+                <span className="font-semibold text-slate-900">
+                  {groupedByStore.length}
+                </span>
               </div>
-
-              <div className="h-[1px] bg-slate-200 my-4" />
-
-              <div className="flex justify-between text-xl font-black text-slate-900">
+              <div className="flex justify-between text-slate-600">
+                <span>Delivery Fee</span>
+                <span className="text-emerald-700 font-semibold">Free</span>
+              </div>
+              <div className="border-t border-slate-100 pt-3 flex justify-between text-base font-extrabold text-slate-900">
                 <span>Total</span>
-                <span>${totalPrice.toFixed(2)}</span>
+                <span>{formatCurrency(totalPrice)}</span>
               </div>
             </div>
 
-            <button
-              onClick={() => handleCheckout()}
-              disabled={loading}
-              className="w-full bg-slate-900 text-white py-4 rounded-2xl font-black text-lg hover:bg-blue-600 transition-all active:scale-[0.98] shadow-xl shadow-slate-200 disabled:bg-slate-300 disabled:shadow-none"
+            <Link
+              href="/checkout"
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-teal-700 text-white text-sm font-bold transition"
             >
-              {loading ? "Redirecting to payment..." : "Pay with Chapa"}
-            </button>
+              Proceed to Checkout <ArrowRight size={16} />
+            </Link>
 
-            <p className="text-center text-slate-400 text-xs mt-6">
-              Secure Checkout • Powered by Chapa
+            <p className="text-[11px] text-center text-slate-400">
+              Final prices and stock are verified on the server at checkout.
             </p>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

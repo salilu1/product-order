@@ -1,13 +1,12 @@
-// src/lib/auth/auth-options.ts
 import { prisma } from "@/lib/prisma";
-import { AuthOptions } from "next-auth";
+import type { AuthOptions } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
+import type { AppRole } from "@/types/next-auth";
 
 export const authOptions: AuthOptions = {
   session: { strategy: "jwt" },
 
-  // 👇 Add this
   pages: {
     signIn: "/login",
   },
@@ -24,12 +23,27 @@ export const authOptions: AuthOptions = {
           throw new Error("Missing credentials");
         }
 
+        const email = credentials.email.trim().toLowerCase();
+
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
+          where: { email },
+          select: {
+            id: true,
+            email: true,
+            password: true,
+            role: true,
+            firstName: true,
+            lastName: true,
+            isActive: true,
+          },
         });
 
         if (!user) {
           throw new Error("Invalid email or password");
+        }
+
+        if (!user.isActive) {
+          throw new Error("Account is deactivated. Contact support.");
         }
 
         const valid = await bcrypt.compare(credentials.password, user.password);
@@ -41,7 +55,9 @@ export const authOptions: AuthOptions = {
         return {
           id: user.id,
           email: user.email,
-          role: user.role,
+          role: user.role as AppRole,
+          firstName: user.firstName,
+          lastName: user.lastName,
         };
       },
     }),
@@ -50,15 +66,21 @@ export const authOptions: AuthOptions = {
   callbacks: {
     jwt({ token, user }) {
       if (user) {
-        token.role = user.role;
         token.id = user.id;
+        token.role = user.role;
+        token.firstName = user.firstName ?? null;
+        token.lastName = user.lastName ?? null;
       }
       return token;
     },
 
     session({ session, token }) {
-      session.user.id = token.id as string;
-      session.user.role = token.role as "ADMIN" | "USER";
+      if (session.user) {
+        session.user.id = token.id;
+        session.user.role = token.role;
+        session.user.firstName = token.firstName ?? null;
+        session.user.lastName = token.lastName ?? null;
+      }
       return session;
     },
   },

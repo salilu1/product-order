@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import axios from "axios";
+import Link from "next/link";
 import {
   ArrowRight,
   Mail,
@@ -14,10 +14,11 @@ import {
   ShoppingBag,
   Phone,
 } from "lucide-react";
-import Link from "next/link";
+import { useToast } from "@/components/ui/Toast";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { success, error: showError } = useToast();
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,226 +31,248 @@ export default function RegisterPage() {
 
     try {
       const form = e.currentTarget;
+      const payload = {
+        firstName: (form.firstName as HTMLInputElement).value.trim(),
+        lastName: (form.lastName as HTMLInputElement).value.trim(),
+        email: (form.email as HTMLInputElement).value.trim(),
+        phoneNumber: (form.phoneNumber as HTMLInputElement).value.trim(),
+        password: (form.password as HTMLInputElement).value,
+      };
 
-      const firstName = (form.firstName as HTMLInputElement).value.trim();
-      const lastName = (form.lastName as HTMLInputElement).value.trim();
-      const email = (form.email as HTMLInputElement).value.trim();
-      const phoneNumber = (form.phoneNumber as HTMLInputElement).value.trim();
-      const password = (form.password as HTMLInputElement).value;
-
-      await axios.post("/api/users/register", {
-        firstName,
-        lastName,
-        email,
-        phoneNumber,
-        password,
+      const res = await fetch("/api/users/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
 
-      router.push("/login");
-    } catch (err: unknown) {
-      if (axios.isAxiosError(err) && err.response?.data?.message) {
-        setError(err.response.data.message);
-      } else {
-        setError("Registration failed");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.message || "Registration failed";
+        setError(msg);
+        showError(msg);
+        setLoading(false);
+        return;
       }
+
+      success("Account created! Please sign in.");
+      router.push("/login");
+    } catch {
+      setError("Network error during registration");
+      showError("Network error during registration");
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-blue-50 relative overflow-hidden">
-      {/* Background Blurs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[700px] h-[700px] bg-blue-100 rounded-full blur-[160px] opacity-50" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-indigo-100 rounded-full blur-[160px] opacity-50" />
+    <div className="min-h-[calc(100vh-4rem)] bg-slate-50 grid lg:grid-cols-2">
+      {/* Left Brand Panel */}
+      <div className="hidden lg:flex flex-col justify-between bg-slate-900 text-white p-14 relative overflow-hidden">
+        <div className="relative z-10">
+          <Link href="/" className="text-3xl font-black tracking-tight">
+            Merkato<span className="text-teal-400">.</span>
+          </Link>
+        </div>
 
-      <div className="relative z-10 grid lg:grid-cols-2 min-h-screen">
-        {/* LEFT SIDE — CUSTOMER EXPERIENCE */}
-        <div className="hidden lg:flex flex-col justify-between p-16">
-          {/* Logo */}
-          <div>
-            <h1 className="text-3xl font-black tracking-tight text-slate-900">
-              Merkato<span className="text-blue-600">.</span>
-            </h1>
-          </div>
-
-          {/* Messaging */}
-          <div className="max-w-md">
-            <div className="flex items-center gap-3 mb-6">
-              <ShoppingBag className="text-blue-600" size={28} />
-              <span className="text-blue-600 font-semibold uppercase text-sm tracking-wider">
-                Customer Account
-              </span>
-            </div>
-
-            <h2 className="text-5xl font-bold leading-tight text-slate-900">
-              Discover Products.
-              <br />
-              Add to Cart.
-              <br />
-              Enjoy Shopping.
-            </h2>
-
-            <p className="mt-6 text-slate-500 text-lg leading-relaxed">
-              Create your account to track orders, save favorites, and
-              experience seamless checkout every time.
-            </p>
-          </div>
-
-          <p className="text-xs uppercase tracking-[0.3em] text-slate-400 font-semibold">
-            Fast Checkout · Order Tracking · Secure Payments
+        <div className="relative z-10 max-w-md space-y-5">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-300 text-xs font-bold uppercase tracking-wider">
+            <ShoppingBag size={13} /> Customer Account
+          </span>
+          <h1 className="text-4xl font-extrabold leading-tight">
+            Discover Products. One Cart. Seamless Checkout.
+          </h1>
+          <p className="text-slate-300 text-sm leading-relaxed">
+            Create your customer account to save delivery addresses, combine
+            items from multiple merchants, and track every order.
           </p>
         </div>
 
-        {/* RIGHT SIDE — REGISTER FORM */}
-        <div className="flex items-center justify-center px-6 py-12 lg:px-16">
-          <div className="w-full max-w-md">
-            {/* Mobile Logo */}
-            <div className="lg:hidden text-center mb-10">
-              <h1 className="text-3xl font-black text-slate-900">
-                Merkato<span className="text-blue-600">.</span>
-              </h1>
-              <p className="text-sm text-slate-500 mt-2">
-                Create your customer account
-              </p>
-            </div>
+        <p className="relative z-10 text-xs text-slate-400">
+          Fast Checkout · Order Tracking · Chapa Security
+        </p>
 
-            {/* Glass Card */}
-            <div className="bg-white/80 backdrop-blur-2xl border border-white/40 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.08)] rounded-[2.5rem] p-8 md:p-10">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold text-slate-900">
-                  Join Merkato
-                </h2>
-                <p className="text-slate-500 mt-2 text-sm">
-                  It only takes a few seconds to get started
-                </p>
+        <div className="absolute -right-24 -bottom-24 w-80 h-80 rounded-full bg-teal-500/20 blur-3xl pointer-events-none" />
+      </div>
+
+      {/* Right Register Form */}
+      <div className="flex items-center justify-center px-4 py-12 sm:px-8">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-8 shadow-xs space-y-6">
+          <div>
+            <h2 className="text-2xl font-extrabold text-slate-900">
+              Create Customer Account
+            </h2>
+            <p className="text-sm text-slate-500 mt-1">
+              Get started in under a minute
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium"
+              >
+                {error}
               </div>
+            )}
 
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {error && (
-                  <div className="bg-red-50 border border-red-100 text-red-600 p-4 rounded-xl text-sm font-medium">
-                    {error}
-                  </div>
-                )}
-
-                {/* Name Row */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="relative group">
-                    <User
-                      size={18}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
-                    />
-                    <input
-                      name="firstName"
-                      type="text"
-                      required
-                      placeholder="First Name"
-                      className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
-                    />
-                  </div>
-
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="firstName"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-500"
+                >
+                  First Name
+                </label>
+                <div className="relative">
+                  <User
+                    size={16}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
                   <input
-                    name="lastName"
+                    id="firstName"
+                    name="firstName"
                     type="text"
                     required
-                    placeholder="Last Name"
-                    className="w-full px-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
+                    placeholder="Abebe"
+                    className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-teal-600 outline-none text-sm"
                   />
                 </div>
-
-                {/* Email */}
-                <div className="relative group">
-                  <Mail
-                    size={18}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
-                  />
-                  <input
-                    name="email"
-                    type="email"
-                    required
-                    placeholder="Email Address"
-                    className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
-                  />
-                </div>
-
-                {/* Phone Number */}
-                <div className="relative group">
-                  <Phone
-                    size={18}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
-                  />
-                  <input
-                    name="phoneNumber"
-                    type="tel"
-                    required
-                    placeholder="Phone Number (e.g. 0912345678)"
-                    className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
-                  />
-                </div>
-
-                {/* Password */}
-                <div className="relative group">
-                  <Lock
-                    size={18}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-600 transition-colors"
-                  />
-
-                  <input
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    placeholder="Create Password"
-                    className="w-full pl-12 pr-12 py-4 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all text-slate-900 placeholder:text-slate-400"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-
-                {/* Submit */}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-[60px] bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold rounded-xl transition-all active:scale-[0.98] disabled:opacity-50 shadow-lg shadow-blue-200 flex items-center justify-center gap-2"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="animate-spin" size={20} />
-                      Creating Account...
-                    </>
-                  ) : (
-                    <>
-                      Create My Account
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {/* Divider */}
-              <div className="my-8 flex items-center gap-4">
-                <div className="flex-1 h-px bg-slate-200" />
-                <span className="text-xs text-slate-400 uppercase tracking-wider">
-                  Already have an account?
-                </span>
-                <div className="flex-1 h-px bg-slate-200" />
               </div>
 
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="lastName"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-500"
+                >
+                  Last Name
+                </label>
+                <input
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  required
+                  placeholder="Kebede"
+                  className="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-teal-600 outline-none text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="email"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-500"
+              >
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="name@example.com"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-teal-600 outline-none text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="phoneNumber"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-500"
+              >
+                Phone Number
+              </label>
+              <div className="relative">
+                <Phone
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  id="phoneNumber"
+                  name="phoneNumber"
+                  type="tel"
+                  required
+                  placeholder="0912345678"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-teal-600 outline-none text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="password"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-500"
+              >
+                Password (min 8 characters)
+              </label>
+              <div className="relative">
+                <Lock
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  placeholder="••••••••"
+                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-teal-600 outline-none text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label="Toggle password visibility"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-teal-700 text-white text-sm font-bold transition disabled:opacity-50 inline-flex items-center justify-center gap-2"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="animate-spin" size={16} />
+                  Creating Account...
+                </>
+              ) : (
+                <>
+                  Create Account <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="pt-4 border-t border-slate-100 space-y-2 text-center text-xs text-slate-500">
+            <p>
+              Already have an account?{" "}
               <Link
                 href="/login"
-                className="block w-full text-center border border-slate-300 hover:border-slate-900 text-slate-700 hover:text-slate-900 py-3 rounded-xl font-medium transition-all"
+                className="font-bold text-teal-700 hover:underline"
               >
                 Sign In
               </Link>
-            </div>
-
-            {/* Footer */}
-            <p className="text-center mt-8 text-xs text-slate-400 font-medium">
-              Secure payments · Encrypted data · Trusted checkout
+            </p>
+            <p>
+              Want to sell on Merkato?{" "}
+              <Link
+                href="/merchant/register"
+                className="font-bold text-slate-900 hover:underline"
+              >
+                Register as a Merchant
+              </Link>
             </p>
           </div>
         </div>

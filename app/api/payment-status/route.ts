@@ -1,37 +1,36 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAuth, isAuthError } from "@/lib/auth/rbac";
+import { finalizeChapaPayment } from "@/lib/payments/chapa";
 
 export async function GET(req: Request) {
+  const auth = await requireAuth(["CUSTOMER", "ADMIN"]);
+  if (isAuthError(auth)) return auth;
+
   const { searchParams } = new URL(req.url);
   const txRef = searchParams.get("tx_ref");
 
+  if (!txRef) {
+    return NextResponse.json({ status: "NOT_FOUND" }, { status: 400 });
+  }
+
   const payment = await prisma.payment.findUnique({
-    where: { txRef: txRef ?? undefined },
+    where: { txRef },
+    select: { userId: true, status: true },
   });
 
-  if (!payment) return NextResponse.json({ status: "NOT_FOUND" });
+  if (!payment) {
+    return NextResponse.json({ status: "NOT_FOUND" }, { status: 404 });
+  }
 
-  // If DB already says SUCCESS, return immediately (Fastest path)
+  if (auth.user.role !== "ADMIN" && payment.userId !== auth.user.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   if (payment.status === "SUCCESS") {
     return NextResponse.json({ status: "SUCCESS" });
   }
 
-  // If it's still PENDING, don't wait for the webhook!
-  // Call Chapa's verify endpoint directly from here.
-  const verifyRes = await fetch(
-    `https://api.chapa.co/v1/transaction/verify/${txRef}`,
-    {
-      headers: { Authorization: `Bearer ${process.env.CHAPA_SECRET_KEY}` },
-    },
-  );
-
-  const verifyData = await verifyRes.json();
-
-  if (verifyData?.data?.status === "success") {
-    // Optional: Trigger your internal "success" logic here too
-    // to ensure the DB is updated even if the webhook fails.
-    return NextResponse.json({ status: "SUCCESS" });
-  }
-
-  return NextResponse.json({ status: "PENDING" });
+  const result = await finalizeChapaPayment(txRef, "STATUS");
+  return NextResponse.json({ status: result.status });
 }

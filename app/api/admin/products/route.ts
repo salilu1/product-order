@@ -1,72 +1,126 @@
 import { NextResponse } from "next/server";
+import { ZodError } from "zod";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin, isAuthError } from "@/lib/auth/rbac";
 import { createProductSchema } from "@/lib/validators/product";
-import { requireAuth } from "@/lib/rbac";
 import { uploadImage } from "@/lib/supabase";
+import { slugify } from "@/lib/slug";
 
-
-// 🔓 Optional: Admin product list
+// ADMIN only product list
 export async function GET() {
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
+
   const products = await prisma.product.findMany({
-    include: { category: true },
+    include: {
+      category: { select: { id: true, name: true } },
+      store: { select: { id: true, name: true, slug: true, status: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 
   return NextResponse.json(products);
 }
 
-// 🔐 Admin only
+// ADMIN create product
 export async function POST(req: Request) {
-  const auth = await requireAuth("ADMIN");
-  if (auth instanceof NextResponse) return auth;
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
 
   try {
-    // 2. Use native formData() instead of formidable
     const formData = await req.formData();
-    
-    // Extract fields
-    const name = formData.get("name") as string;
-    const description = formData.get("description") as string;
-    const price = Number(formData.get("price"));
-    const stock = Number(formData.get("stock"));
-    const categoryId = formData.get("categoryId") as string;
-    const image = formData.get("image") as File;
 
-    // 3. Validate with Zod
-    const data = createProductSchema.parse({
-      name,
-      description,
-      price,
-      stock,
-      categoryId,
+    const parsed = createProductSchema.parse({
+      name: formData.get("name"),
+      description: formData.get("description"),
+      sku: formData.get("sku") || undefined,
+      price: formData.get("price"),
+      discountPrice: formData.get("discountPrice") || undefined,
+      stock: formData.get("stock"),
+      lowStockThreshold: formData.get("lowStockThreshold") || 5,
+      categoryId: formData.get("categoryId"),
+      status: formData.get("status") || "ACTIVE",
     });
 
+    const storeIdRaw = formData.get("storeId");
+    const storeId =
+      typeof storeIdRaw === "string" && storeIdRaw.trim() !== ""
+        ? storeIdRaw.trim()
+        : null;
+
+    if (!storeId) {
+      return NextResponse.json(
+        { error: "storeId is required — every product must belong to a store" },
+        { status: 400 }
+      );
+    }
+
+    const store = await prisma.store.findUnique({
+      where: { id: storeId },
+      select: { id: true },
+    });
+    if (!store) {
+      return NextResponse.json({ error: "Store not found" }, { status: 400 });
+    }
+
     const category = await prisma.category.findFirst({
-      where: { id: data.categoryId, status: "ACTIVE" },
+      where: { id: parsed.categoryId, status: "ACTIVE" },
+      select: { id: true },
     });
 
     if (!category) {
-      return NextResponse.json({ error: "Category is inactive or not found" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Category is inactive or not found" },
+        { status: 400 }
+      );
     }
 
-    if (!image || typeof image === "string") {
-      return NextResponse.json({ error: "Image file is required" }, { status: 400 });
+    const image = formData.get("image");
+    if (!(image instanceof File) || image.size === 0) {
+      return NextResponse.json(
+        { error: "Image file is required" },
+        { status: 400 }
+      );
     }
 
-    // 4. Handle Image Saving to Supabase Storage
-    const imageUrl = await uploadImage(image);
+    const imageUrl = await uploadImage(image, `stores/${storeId}`);
+    const uniqueSlug = `${slugify(parsed.name) || "product"}-${Date.now().toString(36)}`;
 
-    // 5. Create Product
     const product = await prisma.product.create({
       data: {
-        ...data,
+        name: parsed.name,
+        slug: uniqueSlug,
+        sku: parsed.sku || null,
+        description: parsed.description,
+        price: parsed.price.toFixed(2),
+        discountPrice:
+          parsed.discountPrice !== null && parsed.discountPrice !== undefined
+            ? parsed.discountPrice.toFixed(2)
+            : null,
+        stock: parsed.stock,
+        lowStockThreshold: parsed.lowStockThreshold,
+        categoryId: parsed.categoryId,
+        storeId,
+        status: parsed.status ?? "ACTIVE",
         imageUrl,
+        images: {
+          create: [{ url: imageUrl, altText: parsed.name, sortOrder: 0, isPrimary: true }],
+        },
       },
     });
 
     return NextResponse.json(product, { status: 201 });
-  } catch (e: any) {
-    console.error("UPLOAD ERROR:", e);
-    return NextResponse.json({ error: e.message || "Invalid input" }, { status: 400 });
+  } catch (err) {
+    if (err instanceof ZodError) {
+      return NextResponse.json(
+        { error: err.issues[0]?.message || "Invalid input" },
+        { status: 400 }
+      );
+    }
+    console.error("ADMIN UPLOAD ERROR:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Invalid input" },
+      { status: 400 }
+    );
   }
 }

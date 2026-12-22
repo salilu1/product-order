@@ -32,7 +32,7 @@ export default function EditProduct() {
       try {
         const [prodRes, catRes] = await Promise.all([
           fetch(`/api/admin/products/${id}`),
-          fetch("/api/admin/catagories"), // Fixed spelling
+          fetch("/api/admin/categories"),
         ]);
 
         const prod = await prodRes.json();

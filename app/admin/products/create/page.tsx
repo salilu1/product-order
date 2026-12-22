@@ -40,7 +40,7 @@ export default function CreateProduct() {
   useEffect(() => {
     async function fetchCategories() {
       try {
-        const res = await fetch("/api/admin/catagories");
+        const res = await fetch("/api/admin/categories");
         if (!res.ok) throw new Error("Failed to fetch");
         const data = await res.json();
         setCategories(data);

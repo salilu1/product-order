@@ -1,30 +1,32 @@
 import { NextResponse } from "next/server";
+import { ZodError } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/rbac";
+import { requireAdmin, isAuthError } from "@/lib/auth/rbac";
+import { parentOrderStatusSchema } from "@/lib/validators/order";
 
-const VALID_STATUSES = [
-  "PENDING",
-  "PROCESSING",
-  "COMPLETED",
-  "CANCELLED",
-];
+type RouteProps = { params: Promise<{ id: string }> };
 
-// 🔐 ADMIN — Fetch current order status for the edit form
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> } // Params is a Promise in Next.js 15
-) {
-  const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) return auth;
+export async function GET(_: Request, { params }: RouteProps) {
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
 
   const { id } = await params;
 
   try {
     const order = await prisma.order.findUnique({
       where: { id },
-      select: { 
+      select: {
         id: true,
-        status: true 
+        orderNumber: true,
+        status: true,
+        merchantOrders: {
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            store: { select: { id: true, name: true } },
+          },
+        },
       },
     });
 
@@ -34,36 +36,82 @@ export async function GET(
 
     return NextResponse.json(order);
   } catch (error) {
+    console.error("GET ADMIN ORDER ERROR:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }
 
-// 🔐 ADMIN — Update order status
-export async function PUT(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> } // Params is a Promise in Next.js 15
-) {
-  const auth = await requireAuth("ADMIN");
-  if (auth instanceof Response) return auth;
+export async function PUT(req: Request, { params }: RouteProps) {
+  const auth = await requireAdmin();
+  if (isAuthError(auth)) return auth;
 
   const { id } = await params;
-  const { status } = await req.json();
-
-  if (!VALID_STATUSES.includes(status)) {
-    return NextResponse.json(
-      { error: "Invalid status" },
-      { status: 400 }
-    );
-  }
 
   try {
-    const order = await prisma.order.update({
+    const body = await req.json();
+    const { status, cancellationReason } = parentOrderStatusSchema.parse(body);
+
+    const existing = await prisma.order.findUnique({
       where: { id },
-      data: { status },
+      include: {
+        payments: { where: { status: "SUCCESS" }, select: { id: true } },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    // Server-side payment gate: allow CANCELLED/FAILED on unpaid orders,
+    // block fulfillment statuses until Chapa confirms payment.
+    const isPaid = existing.payments.length > 0;
+    const paidOnlyStatuses = [
+      "CONFIRMED",
+      "PROCESSING",
+      "PARTIALLY_SHIPPED",
+      "SHIPPED",
+      "PARTIALLY_DELIVERED",
+      "DELIVERED",
+      "COMPLETED",
+    ];
+    if (paidOnlyStatuses.includes(status) && !isPaid) {
+      return NextResponse.json(
+        { error: "Cannot move an unpaid order into fulfillment" },
+        { status: 400 }
+      );
+    }
+
+    const order = await prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id },
+        data: {
+          status,
+          ...(cancellationReason && { cancellationReason }),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: auth.user.id,
+          action: `ADMIN_ORDER_STATUS_${status}`,
+          entityType: "order",
+          entityId: id,
+          metadata: { previousStatus: existing.status, nextStatus: status },
+        },
+      });
+
+      return updated;
     });
 
     return NextResponse.json(order);
-  } catch (error) {
+  } catch (err) {
+    if (err instanceof ZodError) {
+      return NextResponse.json(
+        { error: err.issues[0]?.message || "Invalid status" },
+        { status: 400 }
+      );
+    }
+    console.error("ADMIN UPDATE ORDER ERROR:", err);
     return NextResponse.json({ error: "Update failed" }, { status: 500 });
   }
 }

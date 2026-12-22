@@ -2,11 +2,18 @@ import { prisma } from "./prisma";
 import bcrypt from "bcrypt";
 
 export async function ensureAdmin() {
-  const adminEmail = process.env.DEFAULT_ADMIN_EMAIL || "admin@gmail.com";
-  const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD || "Admin@123";
+  const adminEmail = process.env.DEFAULT_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD;
+
+  if (!adminEmail || !adminPassword) {
+    throw new Error(
+      "DEFAULT_ADMIN_EMAIL and DEFAULT_ADMIN_PASSWORD must be configured"
+    );
+  }
 
   const adminExists = await prisma.user.findUnique({
     where: { email: adminEmail },
+    select: { id: true },
   });
 
   if (!adminExists) {
@@ -16,8 +23,8 @@ export async function ensureAdmin() {
         email: adminEmail,
         password: hashedPassword,
         role: "ADMIN",
+        isActive: true,
       },
     });
-    console.log("🚀 Default admin created automatically");
   }
 }

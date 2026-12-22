@@ -20,7 +20,7 @@ export default function NewUser() {
   // Form State
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("USER");
+  const [role, setRole] = useState("CUSTOMER");
 
   // UI State
   const [showPassword, setShowPassword] = useState(false);
@@ -123,8 +123,8 @@ export default function NewUser() {
               <ShieldCheck size={16} className="text-slate-400" /> Permission
               Level
             </label>
-            <div className="grid grid-cols-2 gap-4">
-              {["USER", "ADMIN"].map((opt) => (
+            <div className="grid grid-cols-3 gap-4">
+              {["CUSTOMER", "MERCHANT", "ADMIN"].map((opt) => (
                 <button
                   key={opt}
                   type="button"
@@ -142,8 +142,10 @@ export default function NewUser() {
                   </span>
                   <span className="text-[10px] text-slate-400 mt-1 leading-tight">
                     {opt === "ADMIN"
-                      ? "Full access to settings, users, and finances."
-                      : "Standard access for managing products/orders."}
+                      ? "Full marketplace administration access."
+                      : opt === "MERCHANT"
+                        ? "Seller account for managing a store and orders."
+                        : "Standard customer shopping account."}
                   </span>
                   {role === opt && (
                     <div className="absolute top-3 right-3 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center">

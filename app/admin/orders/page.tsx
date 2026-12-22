@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import OrderSearch from "@/app/components/admin/OrderSearch";
+import { formatCurrency } from "@/lib/format";
 import {
   ChevronRight,
   Calendar,
@@ -60,7 +61,15 @@ export default async function AdminOrdersPage({
       take: pageSize,
       skip: skip,
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            phoneNumber: true,
+          },
+        },
         items: { include: { product: true } },
         payments: true,
       },
@@ -209,7 +218,7 @@ export default async function AdminOrdersPage({
                           Grand Total
                         </p>
                         <p className="text-xl font-black text-slate-900">
-                          ${orderTotal.toFixed(2)}
+                          {formatCurrency(orderTotal, order.currency)}
                         </p>
                       </div>
                       <div

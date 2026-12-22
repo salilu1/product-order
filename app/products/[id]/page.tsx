@@ -1,7 +1,12 @@
-import { prisma } from "@/lib/prisma";
-import { notFound} from "next/navigation";
 import Link from "next/link";
-import AddToCartSection from "./components/AddToCartSection"; // Make sure path is correct
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { formatCurrency, getEffectivePrice } from "@/lib/format";
+import { ArrowLeft, Store, MapPin, ShieldCheck } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { StoreProductCard } from "@/components/store/StoreProductCard";
+import { ProductGallery } from "./components/ProductGallery";
+import AddToCartSection from "./components/AddToCartSection";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -10,130 +15,217 @@ type Props = {
 export default async function ProductDetailPage({ params }: Props) {
   const { id } = await params;
 
-  // 1. Fetch current product and its category
-  const product = await prisma.product.findUnique({
-    where: { id },
-    include: { category: true },
+  // Enforce active product + active approved store on the server
+  const product = await prisma.product.findFirst({
+    where: {
+      id,
+      status: "ACTIVE",
+      store: {
+        status: "ACTIVE",
+        merchantProfile: { status: "APPROVED" },
+      },
+    },
+    include: {
+      category: { select: { id: true, name: true } },
+      store: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          city: true,
+          description: true,
+        },
+      },
+      images: { orderBy: { sortOrder: "asc" } },
+    },
   });
 
-  if (!product) notFound();
+  if (!product) {
+    notFound();
+  }
 
-  // 2. Fetch related products (same category, excluding current product)
-  const relatedProducts = await prisma.product.findMany({
+  const relatedRaw = await prisma.product.findMany({
     where: {
       categoryId: product.categoryId,
-      id: { not: id },
-      status: "ACTIVE" as any,
+      id: { not: product.id },
+      status: "ACTIVE",
+      store: {
+        status: "ACTIVE",
+        merchantProfile: { status: "APPROVED" },
+      },
+    },
+    include: {
+      category: { select: { id: true, name: true } },
+      store: { select: { id: true, name: true, slug: true } },
     },
     take: 4,
     orderBy: { createdAt: "desc" },
   });
 
-  const price = Number(product.price);
+  const basePrice = Number(product.price);
+  const discountPrice = product.discountPrice
+    ? Number(product.discountPrice)
+    : null;
+  const effectivePrice = getEffectivePrice(basePrice, discountPrice);
+  const hasDiscount = effectivePrice < basePrice;
+
+  const galleryImages =
+    product.images.length > 0
+      ? product.images
+      : [{ id: "primary", url: product.imageUrl, altText: product.name }];
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-12">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-16">
       <Link
         href="/"
-        className="text-sm text-gray-500 hover:text-blue-600 flex items-center gap-2 mb-8 transition-colors"
+        className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900"
       >
-        ← Back to Shop
+        <ArrowLeft size={14} /> Back to Marketplace
       </Link>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mb-20">
-        {/* Product Image */}
-        <div className="rounded-3xl overflow-hidden bg-gray-50 border border-gray-100 shadow-sm">
-          <img
-            src={product.imageUrl}
-            alt={product.name}
-            className="w-full h-full object-cover aspect-square hover:scale-105 transition-transform duration-500"
-          />
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-14">
+        {/* Multi-Image Gallery */}
+        <ProductGallery images={galleryImages} alt={product.name} />
 
         {/* Product Info */}
-        <div className="flex flex-col justify-center">
-          <span className="text-blue-600 font-bold tracking-widest text-xs uppercase mb-2">
-            {product.category.name}
-          </span>
-          <h1 className="text-4xl font-black text-slate-900 mb-4 tracking-tight">
+        <div className="flex flex-col justify-center space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/?categoryId=${product.category.id}`}
+              className="text-xs font-bold uppercase tracking-wider text-teal-700 hover:underline"
+            >
+              {product.category.name}
+            </Link>
+            {product.sku && (
+              <span className="text-xs font-mono text-slate-400">
+                · SKU: {product.sku}
+              </span>
+            )}
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
             {product.name}
           </h1>
 
-          <div className="text-3xl font-bold text-slate-900 mb-6">
-            ${price.toFixed(2)}
+          {/* Price Block */}
+          <div className="flex items-baseline gap-3">
+            <span className="text-3xl font-extrabold text-slate-900">
+              {formatCurrency(effectivePrice)}
+            </span>
+            {hasDiscount && (
+              <>
+                <span className="text-lg text-slate-400 line-through">
+                  {formatCurrency(basePrice)}
+                </span>
+                <Badge variant="danger">
+                  Save {Math.round(((basePrice - effectivePrice) / basePrice) * 100)}%
+                </Badge>
+              </>
+            )}
           </div>
 
-          <div className="prose prose-slate mb-8">
-            <h3 className="text-sm font-bold text-gray-400 uppercase mb-2">
-              Description
-            </h3>
-            <p className="text-gray-600 leading-relaxed text-lg">
+          {/* Stock Status */}
+          <div>
+            {product.stock > 0 ? (
+              <Badge variant={product.stock <= product.lowStockThreshold ? "warning" : "success"}>
+                In Stock ({product.stock} available)
+              </Badge>
+            ) : (
+              <Badge variant="danger">Out of Stock</Badge>
+            )}
+          </div>
+
+          {/* Description */}
+          <div className="pt-2 border-t border-slate-100 space-y-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Product Description
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed whitespace-pre-line">
               {product.description}
             </p>
           </div>
 
-          <div className="flex items-center gap-4 py-6 border-t border-gray-100">
-            <div
-              className={`px-4 py-1.5 rounded-full text-xs font-bold ${
-                product.stock > 0
-                  ? "bg-green-100 text-green-700"
-                  : "bg-red-100 text-red-700"
-              }`}
-            >
-              {product.stock > 0
-                ? `In Stock (${product.stock})`
-                : "Out of Stock"}
-            </div>
-          </div>
-
-          {/* ✅ AddToCartSection with all required props */}
+          {/* Add to Cart */}
           <AddToCartSection
             productId={product.id}
             name={product.name}
-            price={price}
+            price={effectivePrice}
             stock={product.stock}
             imageUrl={product.imageUrl}
           />
+
+          {/* Merchant Store Card */}
+          <Link
+            href={`/stores/${product.store.slug}`}
+            className="mt-2 p-4 rounded-2xl border border-slate-200 bg-white hover:border-teal-300 transition flex items-center justify-between gap-4"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+                <Store size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Sold By
+                </p>
+                <p className="font-bold text-slate-900 truncate">
+                  {product.store.name}
+                </p>
+                {product.store.city && (
+                  <p className="text-xs text-slate-500 flex items-center gap-1">
+                    <MapPin size={11} /> {product.store.city}
+                  </p>
+                )}
+              </div>
+            </div>
+            <span className="text-xs font-bold text-teal-700 shrink-0">
+              Visit Store →
+            </span>
+          </Link>
+
+          <p className="text-xs text-slate-400 flex items-center gap-1.5">
+            <ShieldCheck size={14} className="text-teal-700" />
+            Protected checkout with Chapa · Prices in ETB
+          </p>
         </div>
       </div>
 
-      {/* --- RELATED PRODUCTS SECTION --- */}
-      {relatedProducts.length > 0 && (
-        <section className="border-t border-gray-100 pt-16">
-          <div className="flex justify-between items-end mb-8">
+      {/* Related Products */}
+      {relatedRaw.length > 0 && (
+        <section className="border-t border-slate-200 pt-10 space-y-6">
+          <div className="flex items-end justify-between">
             <div>
-              <h2 className="text-2xl font-black text-slate-900">
+              <h2 className="text-xl font-extrabold text-slate-900">
                 Related Products
               </h2>
-              <p className="text-gray-500">
-                More from the {product.category.name} category
+              <p className="text-sm text-slate-500">
+                More from {product.category.name}
               </p>
             </div>
             <Link
               href={`/?categoryId=${product.categoryId}`}
-              className="text-sm font-bold text-blue-600 hover:underline"
+              className="text-xs font-bold text-teal-700 hover:underline"
             >
-              View All
+              View All →
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {relatedProducts.map((item) => (
-              <Link key={item.id} href={`/products/${item.id}`} className="group">
-                <div className="aspect-square rounded-2xl overflow-hidden bg-gray-100 mb-4 border border-gray-50">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.name}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                  />
-                </div>
-                <h3 className="font-bold text-slate-800 text-sm group-hover:text-blue-600 transition-colors truncate">
-                  {item.name}
-                </h3>
-                <p className="text-slate-500 font-bold mt-1">
-                  ${Number(item.price).toFixed(2)}
-                </p>
-              </Link>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {relatedRaw.map((item) => (
+              <StoreProductCard
+                key={item.id}
+                product={{
+                  id: item.id,
+                  name: item.name,
+                  price: Number(item.price),
+                  discountPrice: item.discountPrice
+                    ? Number(item.discountPrice)
+                    : null,
+                  stock: item.stock,
+                  imageUrl: item.imageUrl,
+                  category: item.category,
+                  store: item.store,
+                }}
+              />
             ))}
           </div>
         </section>
