@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { MerkatoLogo } from "@/components/ui/MerkatoLogo";
 import {
   ArrowRight,
   Mail,
@@ -68,9 +69,7 @@ export default function RegisterPage() {
       {/* Left Brand Panel */}
       <div className="hidden lg:flex flex-col justify-between bg-slate-900 text-white p-14 relative overflow-hidden">
         <div className="relative z-10">
-          <Link href="/" className="text-3xl font-black tracking-tight">
-            Merkato<span className="text-teal-400">.</span>
-          </Link>
+          <MerkatoLogo href="/" variant="dark" size="lg" />
         </div>
 
         <div className="relative z-10 max-w-md space-y-5">

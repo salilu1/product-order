@@ -88,9 +88,9 @@ export async function GET() {
   return NextResponse.json(orders);
 }
 
-// UPDATE PARENT ORDER STATUS — Admin or customer cancel pending order
+// UPDATE PARENT ORDER STATUS — Customer cancel own pending order only (Admins are read-only)
 export async function PUT(req: Request) {
-  const auth = await requireAuth(["CUSTOMER", "ADMIN"]);
+  const auth = await requireCustomer();
   if (isAuthError(auth)) return auth;
 
   try {
@@ -111,16 +111,15 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    if (auth.user.role !== "ADMIN") {
-      if (order.userId !== auth.user.id) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-      if (status !== "CANCELLED" || order.status !== "PENDING") {
-        return NextResponse.json(
-          { error: "Only pending orders can be cancelled by customers" },
-          { status: 400 }
-        );
-      }
+    if (order.userId !== auth.user.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    if (status !== "CANCELLED" || order.status !== "PENDING") {
+      return NextResponse.json(
+        { error: "Only pending orders can be cancelled by customers" },
+        { status: 400 }
+      );
     }
 
     const updated = await prisma.$transaction(async (tx) => {

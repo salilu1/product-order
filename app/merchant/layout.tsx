@@ -26,6 +26,7 @@ export default function MerchantLayout({
     <DashboardShell
       portalTitle="Merkato"
       portalSubtitle="Merchant Portal"
+      homeHref="/merchant"
       navItems={MERCHANT_NAV}
     >
       {children}

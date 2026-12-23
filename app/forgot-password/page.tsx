@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Mail, ArrowLeft, ArrowRight, Loader2, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { MerkatoLogo } from "@/components/ui/MerkatoLogo";
 
 export default function ForgotPasswordPage() {
   const { success, error: showError } = useToast();
@@ -53,12 +54,15 @@ export default function ForgotPasswordPage() {
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50 flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md space-y-6">
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900"
-        >
-          <ArrowLeft size={14} /> Back to Sign In
-        </Link>
+        <div className="flex items-center justify-between">
+          <MerkatoLogo href="/" size="sm" />
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft size={14} /> Back to Sign In
+          </Link>
+        </div>
 
         <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-xs space-y-6">
           <div>

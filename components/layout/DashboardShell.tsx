@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
+import { MerkatoLogo } from "@/components/ui/MerkatoLogo";
 import {
   Menu,
   X,
@@ -50,11 +51,13 @@ const ICON_MAP: Record<NavIconName, React.ComponentType<{ size?: number; classNa
 export function DashboardShell({
   portalTitle,
   portalSubtitle,
+  homeHref = "/",
   navItems,
   children,
 }: {
   portalTitle: string;
   portalSubtitle: string;
+  homeHref?: string;
   navItems: NavItem[];
   children: React.ReactNode;
 }) {
@@ -85,19 +88,7 @@ export function DashboardShell({
         }`}
       >
         <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 shrink-0">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-slate-900 text-white font-black text-sm flex items-center justify-center">
-              M
-            </span>
-            <div>
-              <p className="text-sm font-extrabold tracking-tight text-slate-900 leading-none">
-                {portalTitle}
-              </p>
-              <p className="text-[11px] font-semibold text-teal-700 mt-0.5">
-                {portalSubtitle}
-              </p>
-            </div>
-          </Link>
+          <MerkatoLogo href={homeHref} subtitle={portalSubtitle} size="sm" />
 
           <button
             type="button"

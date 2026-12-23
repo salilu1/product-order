@@ -15,11 +15,17 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "Merkato — Multi-Vendor Marketplace",
+    default: "Merkato — Ethiopian Multi-Vendor Marketplace",
     template: "%s | Merkato",
   },
   description:
-    "Discover products from trusted Ethiopian merchants in one modern marketplace powered by Chapa.",
+    "Shop verified Ethiopian merchants in one unified cart with Chapa-powered ETB checkout.",
+  applicationName: "Merkato",
+  icons: {
+    icon: [{ url: "/merkato-logo.svg", type: "image/svg+xml" }],
+    shortcut: ["/merkato-logo.svg"],
+    apple: [{ url: "/merkato-logo.svg", type: "image/svg+xml" }],
+  },
 };
 
 export default function RootLayout({
