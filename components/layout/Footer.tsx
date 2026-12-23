@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck, Store, ShoppingBag } from "lucide-react";
+import { MerkatoLogo } from "@/components/ui/MerkatoLogo";
 
 export function Footer() {
   const pathname = usePathname();
@@ -18,12 +19,7 @@ export function Footer() {
     <footer className="border-t border-slate-200 bg-white mt-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <div className="space-y-3">
-          <Link
-            href="/"
-            className="text-xl font-black tracking-tight text-slate-900"
-          >
-            Merkato<span className="text-teal-600">.</span>
-          </Link>
+          <MerkatoLogo href="/" size="sm" />
           <p className="text-sm text-slate-500 leading-relaxed">
             Ethiopia&apos;s multi-vendor marketplace connecting independent
             merchants with customers through unified Chapa-powered checkout.

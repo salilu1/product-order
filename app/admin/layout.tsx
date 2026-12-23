@@ -18,6 +18,7 @@ export default function AdminLayout({
     <DashboardShell
       portalTitle="Merkato"
       portalSubtitle="Admin Console"
+      homeHref="/admin"
       navItems={ADMIN_NAV}
     >
       {children}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireAuth, isAuthError, SAFE_USER_SELECT } from "@/lib/auth/rbac";
+import { requireAuth, requireCustomer, isAuthError, SAFE_USER_SELECT } from "@/lib/auth/rbac";
 import { parentOrderStatusSchema } from "@/lib/validators/order";
 
 type RouteProps = { params: Promise<{ id: string }> };
@@ -55,9 +55,9 @@ export async function GET(_: Request, { params }: RouteProps) {
   return NextResponse.json(order);
 }
 
-// PUT update order status (ADMIN or owner cancelling PENDING order)
+// PUT update order status — Customer cancel own PENDING order only (Admins are read-only)
 export async function PUT(req: Request, { params }: RouteProps) {
-  const auth = await requireAuth(["CUSTOMER", "ADMIN"]);
+  const auth = await requireCustomer();
   if (isAuthError(auth)) return auth;
 
   const { id } = await params;
@@ -75,16 +75,15 @@ export async function PUT(req: Request, { params }: RouteProps) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    if (auth.user.role !== "ADMIN") {
-      if (existing.userId !== auth.user.id) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-      if (status !== "CANCELLED" || existing.status !== "PENDING") {
-        return NextResponse.json(
-          { error: "Only pending orders can be cancelled" },
-          { status: 400 }
-        );
-      }
+    if (existing.userId !== auth.user.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    if (status !== "CANCELLED" || existing.status !== "PENDING") {
+      return NextResponse.json(
+        { error: "Only pending orders can be cancelled" },
+        { status: 400 }
+      );
     }
 
     const order = await prisma.$transaction(async (tx) => {

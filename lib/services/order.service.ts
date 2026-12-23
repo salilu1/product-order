@@ -216,18 +216,22 @@ export async function createMultiVendorOrder(input: CreateOrderInput) {
 
 /**
  * Updates a single merchant's sub-order status with strict state-machine validation,
- * ownership check (handled by caller or storeId match), and parent order status sync.
+ * merchant-only role enforcement, store ownership check, and parent order status sync.
  */
 export async function updateMerchantOrderStatus(params: {
   merchantOrderId: string;
   actorId: string;
-  actorRole: "MERCHANT" | "ADMIN";
-  storeId?: string;
+  actorRole: "MERCHANT";
+  storeId: string;
   nextStatus: merchant_order_status;
   rejectionReason?: string;
   merchantNotes?: string;
   trackingNumber?: string;
 }) {
+  if (params.actorRole !== "MERCHANT" || !params.storeId) {
+    throw new Error("FORBIDDEN_ADMIN_READONLY");
+  }
+
   return prisma.$transaction(async (tx) => {
     const existing = await tx.merchantOrder.findUnique({
       where: { id: params.merchantOrderId },
@@ -245,7 +249,7 @@ export async function updateMerchantOrderStatus(params: {
       throw new Error("Merchant order not found");
     }
 
-    if (params.actorRole === "MERCHANT" && existing.storeId !== params.storeId) {
+    if (existing.storeId !== params.storeId) {
       throw new Error("FORBIDDEN_OWNERSHIP");
     }
 

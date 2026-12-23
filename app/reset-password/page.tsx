@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { MerkatoLogo } from "@/components/ui/MerkatoLogo";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -217,7 +218,8 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-slate-50 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-md space-y-6">
+        <MerkatoLogo href="/" size="sm" />
         <Suspense
           fallback={
             <div className="bg-white border border-slate-200 rounded-3xl p-8 text-center">

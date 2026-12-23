@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useCart } from "@/context/CartContext";
+import { MerkatoLogo } from "@/components/ui/MerkatoLogo";
 import {
   ShoppingCart,
   LayoutDashboard,
@@ -66,12 +67,7 @@ export default function Header() {
     <header className="border-b bg-white/80 backdrop-blur-md sticky top-0 z-50">
       <div className="max-w-7xl mx-auto flex justify-between items-center px-4 py-3.5 md:py-4">
         {/* Logo */}
-        <Link
-          href="/"
-          className="text-2xl font-black text-slate-900 tracking-tighter hover:opacity-90 transition"
-        >
-          Merkato<span className="text-teal-600">.</span>
-        </Link>
+        <MerkatoLogo href="/" size="md" />
 
         {/* Desktop Navigation */}
         <nav
