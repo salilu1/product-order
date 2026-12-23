@@ -64,12 +64,22 @@ export const authOptions: AuthOptions = {
   ],
 
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
         token.firstName = user.firstName ?? null;
         token.lastName = user.lastName ?? null;
+      } else if (trigger === "update" && token.id) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: token.id },
+          select: { role: true, firstName: true, lastName: true },
+        });
+        if (dbUser) {
+          token.role = dbUser.role as AppRole;
+          token.firstName = dbUser.firstName ?? null;
+          token.lastName = dbUser.lastName ?? null;
+        }
       }
       return token;
     },

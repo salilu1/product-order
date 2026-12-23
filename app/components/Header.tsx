@@ -54,6 +54,7 @@ export default function Header() {
 
   const isAdmin = session?.user?.role === "ADMIN";
   const isMerchant = session?.user?.role === "MERCHANT";
+  const showSellOnMerkato = !session || (!isAdmin && !isMerchant);
   const userInitial = session?.user?.email?.charAt(0).toUpperCase() || "U";
 
   const handleLogout = () => signOut({ callbackUrl: "/" });
@@ -101,7 +102,7 @@ export default function Header() {
           >
             Contact
           </Link>
-          {!session && (
+          {showSellOnMerkato && (
             <Link
               href="/merchant/register"
               className={`transition ${
@@ -307,12 +308,25 @@ export default function Header() {
               onClick={() => setIsMenuOpen(false)}
               className={`py-3 px-4 rounded-xl transition-all duration-200 ${
                 isActive("/contact")
-                  ? "bg-blue-50 text-blue-600 font-semibold"
-                  : "hover:bg-blue-50 hover:text-blue-600 active:scale-95"
+                  ? "bg-teal-50 text-teal-700 font-semibold"
+                  : "hover:bg-slate-100 hover:text-teal-700"
               }`}
             >
               Contact
             </Link>
+            {showSellOnMerkato && (
+              <Link
+                href="/merchant/register"
+                onClick={() => setIsMenuOpen(false)}
+                className={`py-3 px-4 rounded-xl transition-all duration-200 font-semibold ${
+                  isActive("/merchant/register")
+                    ? "bg-teal-50 text-teal-800"
+                    : "text-teal-700 hover:bg-teal-50"
+                }`}
+              >
+                Sell on Merkato
+              </Link>
+            )}
 
             <hr className="my-3 border-slate-100" />
 

@@ -15,16 +15,34 @@ export const registerSchema = z.object({
     .max(128, "Password is too long"),
 });
 
-export const merchantRegisterSchema = registerSchema.extend({
-  businessName: z.string().trim().min(2, "Business name is required").max(120),
-  storeName: z.string().trim().min(2, "Store name is required").max(120),
-  storeDescription: z.string().trim().max(1000).optional(),
-  businessEmail: z.string().trim().toLowerCase().email("Invalid business email").optional().or(z.literal("")),
-  businessPhone: z.string().trim().min(9).max(20).optional().or(z.literal("")),
-  taxId: z.string().trim().max(60).optional(),
-  city: z.string().trim().max(80).optional(),
-  address: z.string().trim().max(255).optional(),
+export const businessStoreSchema = z.object({
+  businessName: z.string().trim().min(2, "Legal business name is required").max(120),
+  storeName: z.string().trim().min(2, "Public store name is required").max(120),
+  storeDescription: z
+    .string()
+    .trim()
+    .min(10, "Store description must be at least 10 characters")
+    .max(1500, "Store description is too long"),
+  businessEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Please enter a valid store contact email"),
+  businessPhone: z
+    .string()
+    .trim()
+    .min(9, "Store phone number must be at least 9 characters")
+    .max(20, "Store phone number is too long"),
+  city: z.string().trim().min(2, "City is required").max(80),
+  address: z
+    .string()
+    .trim()
+    .min(3, "Street / area address is required")
+    .max(255),
+  taxId: z.string().trim().max(60).optional().or(z.literal("")),
 });
+
+export const merchantRegisterSchema = registerSchema.merge(businessStoreSchema);
 
 export const adminCreateUserSchema = z.object({
   email: z.string().trim().toLowerCase().email("Invalid email address"),
